@@ -21,6 +21,11 @@ jobs:
               run: |
                   python -m pip install --upgrade pip build
 
+            - name: Run tests
+              run: |
+                  python -m pip install . --group dev
+                  python -m pytest
+
             - name: Build package
               run: |
                   python -m build
