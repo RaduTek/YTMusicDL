@@ -27,6 +27,12 @@ Issues = "https://github.com/RaduTek/YTMusicDL/issues"
 [project.scripts]
 ytmusicdl = "ytmusicdl.cli:main"
 
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
