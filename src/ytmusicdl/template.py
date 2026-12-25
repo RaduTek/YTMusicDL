@@ -57,6 +57,8 @@ def get_template_key(key: str, song: Song, config: Config) -> str:
 
         return str(song["playlist"][key])
 
+    raise KeyError(f"Unknown template key: '{key}'")
+
 
 def check_template(template: str):
     """Check if the output template string is correct."""

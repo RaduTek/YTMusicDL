@@ -104,11 +104,7 @@ def test_folder_presets_fall_back_to_song_artist(preset, song, config):
     assert parse_template(template, song, config).startswith("Artist 1/")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="get_template_key returns None for unknown and empty keys",
-)
+# Regression: unknown and empty keys used to raise TypeError
 @pytest.mark.parametrize(
     "template, expected",
     [
@@ -120,6 +116,13 @@ def test_folder_presets_fall_back_to_song_artist(preset, song, config):
 )
 def test_parse_template_unknown_or_empty_keys(template, expected, song, config):
     assert parse_template(template, song, config) == expected
+
+
+# Example from the README
+def test_optional_separator_without_track_number(song, config):
+    del song["index"]
+    template = "{song_index|+ - }{song_title}.{ext}"
+    assert parse_template(template, song, config) == "Song Title.m4a"
 
 
 def test_sanitize_value_replaces_invalid_characters(config):
