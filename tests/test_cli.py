@@ -1,5 +1,6 @@
 import json
 import sys
+import tomllib
 
 import pytest
 
@@ -71,7 +72,19 @@ def test_flags(run):
 
 def test_print_config(run, capsys):
     assert run("--print-config", global_config={"format": "opus"}) is None
-    assert json.loads(capsys.readouterr().out)["format"] == "opus"
+    assert tomllib.loads(capsys.readouterr().out)["format"] == "opus"
+
+
+def test_toml_config_files(run, tmp_path):
+    (tmp_path / "home/.config/ytmusicdl.toml").write_text('format = "opus"')
+    (tmp_path / "base/ytmusicdl.toml").write_text("cover_size = 200")
+    assert run() == Config(format="opus", cover_size=200)
+
+
+def test_toml_is_preferred_over_json(run, tmp_path, capsys):
+    (tmp_path / "base/ytmusicdl.toml").write_text("cover_size = 200")
+    assert run(local_config={"cover_size": 300}).cover_size == 200
+    assert "Ignoring" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

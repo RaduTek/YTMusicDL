@@ -145,16 +145,28 @@ Notice: The output template must end in `.{ext}`, as hard-coding a file extensio
 
 ## Configuration file
 
-Options can be set in JSON files, using the names shown by `--print-config`. They are loaded from `~/.config/ytmusicdl.json`, then from `ytmusicdl.json` in the base path. Options given on the command line take priority.
+Options can be set in a `ytmusicdl.toml` file, which is loaded from `~/.config` and then from the base path. Options given on the command line take priority.
+
+```toml
+# Lines starting with '#' are comments
+format = "m4a"
+cover_size = 600
+output_template = "preset:artist_album_song"
+
+# Use single quotes for Windows paths
+archive_file = 'C:\Music\archive.json'
+```
+
+Use `--print-config` to see all options and their current values. The output can be saved as a config file.
+
+Existing `ytmusicdl.json` files still work, but are ignored if there is a `ytmusicdl.toml` in the same directory.
 
 ### Compilations
 
 Albums by "Various Artists" are marked as compilations in M4A files. To do the same for other album artists, such as record labels, add them to `compilation_artists` (upper and lower case are treated the same):
 
-```json
-{
-    "compilation_artists": ["Ministry of Sound", "Some Record Label"]
-}
+```toml
+compilation_artists = ["Ministry of Sound", "Some Record Label"]
 ```
 
 ## Archive file

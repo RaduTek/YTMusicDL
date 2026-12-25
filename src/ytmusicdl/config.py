@@ -1,4 +1,6 @@
 import json
+import re
+import tomllib
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from types import NoneType, UnionType
@@ -35,6 +37,34 @@ def _type_name(expected: Any) -> str:
     if expected is NoneType:
         return "null"
     return expected.__name__ if isinstance(expected, type) else str(expected)
+
+
+def _toml_value(value: Any) -> str:
+    """Format a value as TOML, using inline tables for dictionaries"""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        # JSON strings are valid TOML strings, except that TOML also escapes DEL
+        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        # TOML has no null value
+        items = [
+            f"{_toml_key(key)} = {_toml_value(item)}"
+            for key, item in value.items()
+            if item is not None
+        ]
+        return "{ " + ", ".join(items) + " }" if items else "{}"
+
+    raise TypeError(f"Can't write {type(value).__name__} value as TOML: {value!r}")
+
+
+def _toml_key(key: str) -> str:
+    """Format a key as TOML, quoted if necessary"""
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_value(key)
 
 
 @dataclass
@@ -101,6 +131,20 @@ class Config:
         """Return the configuration as a dictionary."""
         return asdict(self)
 
+    def as_toml(self) -> str:
+        """Return the configuration as the contents of a TOML config file."""
+        lines = []
+        for key, value in self.as_dict().items():
+            if key == "print_config":
+                # Only makes sense on the command line
+                continue
+            if value is None:
+                lines.append(f"# {key} is not set")
+            else:
+                lines.append(f"{key} = {_toml_value(value)}")
+
+        return "\n".join(lines) + "\n"
+
     def update(self, **options) -> None:
         """Update options with new values. URLs are added to the existing ones."""
         unknown = options.keys() - {f.name for f in fields(self)}
@@ -115,15 +159,24 @@ class Config:
             setattr(self, key, value)
 
     def update_from_file(self, config_file: str | Path) -> None:
-        """Update options from a JSON file. Nothing is changed if the file is invalid."""
+        """Update options from a TOML or JSON file, depending on its extension.
+        Nothing is changed if the file is invalid."""
         config_file = Path(config_file)
 
         if not config_file.exists():
             raise FileNotFoundError(f"Configuration file {config_file} does not exist.")
 
-        with open(config_file, "r", encoding="utf-8") as f:
+        # Some Windows editors add a byte order mark, which utf-8-sig skips
+        content = config_file.read_text(encoding="utf-8-sig")
+
+        if config_file.suffix == ".toml":
             try:
-                options = json.load(f)
+                options = tomllib.loads(content)
+            except tomllib.TOMLDecodeError as e:
+                raise ValueError(f"Invalid TOML format in {config_file}:\n{e}")
+        else:
+            try:
+                options = json.loads(content)
             except json.JSONDecodeError as e:
                 raise ValueError(f"Invalid JSON format in {config_file}:\n{e}")
 

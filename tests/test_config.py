@@ -92,3 +92,58 @@ def test_update_from_invalid_file_changes_nothing(config, config_file, content, 
     with pytest.raises(ValueError, match=error):
         config.update_from_file(config_file)
     assert config == Config()
+
+
+@pytest.fixture
+def toml_file(tmp_path):
+    return tmp_path / "config.toml"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_update_from_toml_file(config, toml_file, encoding):
+    content = """
+    # Comment
+    format = "opus"
+    date_format = "%d-%m-%Y"
+    base_path = 'C:\\Music'
+    compilation_artists = ["Lăbel"]
+
+    [ytdlp_config]
+    proxy = "x"
+    """
+    toml_file.write_text(content, encoding=encoding)
+    config.update_from_file(toml_file)
+    assert config == Config(
+        format="opus",
+        base_path="C:\\Music",
+        compilation_artists=["Lăbel"],
+        ytdlp_config={"proxy": "x"},
+    )
+
+
+@pytest.mark.parametrize(
+    "content, error",
+    [
+        ("format = opus", "Invalid TOML format"),
+        ('format = "mp3"', "Invalid configuration options"),
+        ("[nope]", "Invalid configuration options"),
+    ],
+)
+def test_update_from_invalid_toml_file(config, toml_file, content, error):
+    toml_file.write_text(content)
+    with pytest.raises(ValueError, match=error):
+        config.update_from_file(toml_file)
+    assert config == Config()
+
+
+def test_as_toml_can_be_loaded_again(toml_file):
+    config = Config(
+        base_path='C:\\Music "ă"\n\x7f',
+        verbose=True,
+        compilation_artists=["A", "B"],
+        ytdlp_config={"a key": {"b": [1, 2.5, False]}, "proxy": "x"},
+    )
+    toml_file.write_text(config.as_toml(), encoding="utf-8")
+    loaded = Config()
+    loaded.update_from_file(toml_file)
+    assert loaded == config

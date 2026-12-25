@@ -1,6 +1,5 @@
 import argparse
 import sys
-import json
 from pathlib import Path
 from ytmusicdl import YTMusicDL
 from ytmusicdl.config import Config
@@ -15,6 +14,17 @@ def _print_error(message: str):
     """Print an error message to stderr."""
     sys.stderr.write(f"{_format_error(message)}\n")
     sys.exit(1)
+
+
+def _load_config_file(config: Config, directory: Path):
+    """Load the config file in a directory, if there is one. TOML is preferred over JSON."""
+    files = [directory / "ytmusicdl.toml", directory / "ytmusicdl.json"]
+    files = [file for file in files if file.exists()]
+
+    if len(files) > 1:
+        sys.stderr.write(f"⚠️ Ignoring {files[1]}, using {files[0].name} instead\n")
+    if files:
+        config.update_from_file(files[0])
 
 
 class CustomHelpFormatter(argparse.HelpFormatter):
@@ -160,7 +170,7 @@ def main():
     parser.add_argument(
         "--print-config",
         action="store_true",
-        help="Print the current configuration and exit",
+        help="Print the current configuration in TOML format and exit",
     )
 
     # Parse command line arguments
@@ -168,17 +178,13 @@ def main():
 
     # Load config from global file
     try:
-        global_config_path = Path("~/.config/ytmusicdl.json").expanduser()
-        if global_config_path.exists():
-            config.update_from_file(global_config_path)
+        _load_config_file(config, Path("~/.config").expanduser())
     except Exception as e:
         _print_error(f"Error loading global config:\n{e}")
 
     # Load config from current working path
     try:
-        config_path = Path(args.get("base_path", Config.base_path)) / "ytmusicdl.json"
-        if config_path.exists():
-            config.update_from_file(config_path)
+        _load_config_file(config, Path(args.get("base_path", Config.base_path)))
     except Exception as e:
         _print_error(f"Error loading local config:\n{e}")
 
@@ -186,7 +192,7 @@ def main():
     config.update(**args)
 
     if config.print_config:
-        print(json.dumps(config.as_dict(), indent=4, ensure_ascii=False))
+        print(config.as_toml(), end="")
         return
 
     try:
