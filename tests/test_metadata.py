@@ -195,3 +195,13 @@ def test_m4a_not_explicit_or_compilation(m4a_tags, config, song):
     embed_metadata("song.m4a", song, config)
     assert "rtng" not in m4a_tags
     assert "cpil" not in m4a_tags
+
+
+def test_genre(opus_file, opus_config, m4a_tags):
+    song = {"title": "Song", "genre": "Drum & Bass"}
+    embed_metadata(opus_file, song, opus_config)
+    assert OggOpus(opus_file)["genre"] == ["Drum & Bass"]
+
+    opus_config.format = "m4a"
+    embed_metadata("song.m4a", song, opus_config)
+    assert m4a_tags["\xa9gen"] == "Drum & Bass"

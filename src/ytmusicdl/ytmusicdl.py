@@ -2,10 +2,12 @@ import copy
 import random
 import time
 import traceback
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from ytmusicapi import YTMusic
 from ytmusicdl.download import Downloader
+from ytmusicdl.downloads import Download, parse_downloads
 from ytmusicdl.parsers import Parser
 from ytmusicdl.presets import fill_presets
 from ytmusicdl.template import check_template, parse_template, sanitize_value
@@ -34,6 +36,7 @@ class YTMusicDL:
     # Components
     parser: Parser
     downloader: Downloader
+    downloads: dict[str, Download]
     archive: Archive | None = None
 
     def __init__(self, config: Config | None = None):
@@ -60,6 +63,9 @@ class YTMusicDL:
                 f"Invalid output template '{self.config.output_template}': {e}"
             ) from None
 
+        # Downloads that have their own options, by source ID
+        self.downloads = parse_downloads(self.config)
+
         # Spawn a ytmusicapi object
         self.ytmusic = YTMusic()
 
@@ -75,6 +81,26 @@ class YTMusicDL:
         if self.config.archive_file:
             self.archive = Archive(self.config.archive_file)
             self.log.debug(f"Archive file: {self.config.archive_file}")
+
+    @contextmanager
+    def _use_download_config(self, download: Download | None):
+        """Temporarily use the configuration of a download, if there is one"""
+        if not download:
+            yield
+            return
+
+        previous = self.config, self.parser, self.downloader, self.album_data_cache
+
+        self.config = download.config
+        self.parser = Parser(self.config)
+        self.downloader = Downloader(self.config)
+        # Cached albums depend on the configuration (cover, compilation artists)
+        self.album_data_cache = {}
+
+        try:
+            yield
+        finally:
+            self.config, self.parser, self.downloader, self.album_data_cache = previous
 
     def _cooldown(self, ratio: int = 1):
         """Cooldown function to prevent hitting API limits"""
@@ -386,6 +412,9 @@ class YTMusicDL:
 
                 self.downloader.download_audio(song, str(output_path))
 
+                if "genre" in self.config.metadata:
+                    song["genre"] = self.config.metadata["genre"]
+
                 embed_metadata(str(output_path), song, self.config)
 
         except Exception:
@@ -555,9 +584,15 @@ class YTMusicDL:
         self.download_playlist(playlist)
 
     def download(self, source: Source | str):
-        """Download from a source"""
+        """Download from a source, using its own options if it has any"""
 
         source = url.get_source(source)
+
+        with self._use_download_config(self.downloads.get(source["id"])):
+            self._download_source(source)
+
+    def _download_source(self, source: Source):
+        """Download from a source with the current configuration"""
 
         if source["type"] == "album" or (
             "subtype" in source and source["subtype"] == "album"

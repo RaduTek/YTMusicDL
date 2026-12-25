@@ -64,3 +64,22 @@ def test_song_with_album_gets_index_and_explicit_from_album(monkeypatch):
     assert song["index"] == 3
     assert song["explicit"] is True
     assert song["album"]["compilation"] is True
+
+
+def test_download_uses_its_own_config(monkeypatch):
+    downloads = [{"url": "PLa", "cover_size": 100, "metadata": {"genre": "House"}}]
+    ytmdl = ytmusicdl.YTMusicDL(Config(downloads=downloads))
+    used = []
+
+    def download_playlist(source):
+        configs = ytmdl.config, ytmdl.parser.config, ytmdl.downloader.config
+        assert configs[0] is configs[1] is configs[2]
+        used.append((ytmdl.config.cover_size, ytmdl.config.metadata))
+        if source["id"] == "PLa":
+            raise RuntimeError("fail")
+
+    monkeypatch.setattr(ytmdl, "download_playlist", download_playlist)
+
+    # The normal config is restored, even after an error
+    ytmdl.download_many(["https://music.youtube.com/playlist?list=PLa", "PLb"])
+    assert used == [(100, {"genre": "House"}), (500, {})]

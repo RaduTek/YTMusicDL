@@ -44,6 +44,10 @@ def test_validate_accepts(options):
         ({"urls": "abc"}, "'urls'"),
         ({"urls": [1]}, "'urls'"),
         ({"cover_size": 49}, "Cover size"),
+        ({"downloads": ["abc"]}, "'downloads'"),
+        ({"metadata": {"nope": "x"}}, "Unknown metadata 'nope'"),
+        ({"metadata": {"genre": 5}}, "non-empty string"),
+        ({"metadata": {"genre": " "}}, "non-empty string"),
         ({"archive_file": "archive.txt"}, "Archive file"),
         ({"auth_file": "auth.txt"}, "Auth file"),
         ({"quality": "high"}, "High quality"),
@@ -142,6 +146,10 @@ def test_as_toml_can_be_loaded_again(toml_file):
         verbose=True,
         compilation_artists=["A", "B"],
         ytdlp_config={"a key": {"b": [1, 2.5, False]}, "proxy": "x"},
+        downloads=[
+            {"url": "PLa", "metadata": {"genre": "Drum & Bass"}},
+            {"url": "PLb", "cover_size": 100},
+        ],
     )
     toml_file.write_text(config.as_toml(), encoding="utf-8")
     loaded = Config()

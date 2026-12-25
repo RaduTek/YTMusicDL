@@ -41,6 +41,9 @@ def __embed_aac(file: str, song: Song, config: Config):
     if "index" in song:
         audio["trkn"] = [(song["index"], 1)]
 
+    if song.get("genre"):
+        audio["\xa9gen"] = song["genre"]
+
     if song.get("explicit"):
         audio["rtng"] = [ITUNES_EXPLICIT]
 
@@ -88,6 +91,9 @@ def __embed_opus(file: str, song: Song, config: Config):
 
     if "artists" in song:
         audio["artist"] = __artist_names(song["artists"], config)
+
+    if song.get("genre"):
+        audio["genre"] = song["genre"]
 
     # Album year takes priority over the song year
     year = album.get("year") or song.get("year")

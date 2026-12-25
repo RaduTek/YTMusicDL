@@ -19,13 +19,14 @@ def run(tmp_path, monkeypatch):
     monkeypatch.chdir(base)
 
     created = []
+    downloaded = []
 
     class FakeYTMusicDL:
         def __init__(self, config):
             created.append(config)
 
         def download_many(self, urls):
-            pass
+            downloaded.extend(urls)
 
     monkeypatch.setattr(cli, "YTMusicDL", FakeYTMusicDL)
 
@@ -35,9 +36,11 @@ def run(tmp_path, monkeypatch):
         if local_config is not None:
             (base / "ytmusicdl.json").write_text(json.dumps(local_config))
         monkeypatch.setattr(sys, "argv", ["ytmusicdl", *args])
+        downloaded.clear()
         cli.main()
         return created[-1] if created else None
 
+    _run.downloaded = downloaded
     return _run
 
 
@@ -100,3 +103,35 @@ def test_errors_exit(run, capsys, args, files, error):
         run(*args, **files)
     assert exit.value.code == 1
     assert error in capsys.readouterr().err
+
+
+DOWNLOADS = [
+    {"url": "PLa", "metadata": {"genre": "House"}},
+    {"url": "PLb", "cover_size": 100},
+]
+
+
+def test_no_urls_downloads_everything_configured(run):
+    run(
+        global_config={"urls": ["PLa", "abc"], "downloads": DOWNLOADS[:1]},
+        local_config={"downloads": DOWNLOADS[1:]},
+    )
+    assert run.downloaded == ["PLa", "abc", "PLb"]
+
+
+def test_given_url_does_not_download_other_configured_downloads(run):
+    config = run("PLa", local_config={"downloads": DOWNLOADS})
+    assert run.downloaded == ["PLa"]
+    assert config.downloads == DOWNLOADS
+
+
+def test_genre_overrides_configured_genre(run):
+    config = run("PLa", "--genre", "Techno", local_config={"downloads": DOWNLOADS})
+    assert config.metadata == {"genre": "Techno"}
+    assert config.downloads[0]["metadata"] == {}
+
+
+def test_genre_requires_url(run, capsys):
+    with pytest.raises(SystemExit):
+        run("--genre", "Techno")
+    assert "--genre requires" in capsys.readouterr().err

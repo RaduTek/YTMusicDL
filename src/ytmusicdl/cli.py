@@ -104,6 +104,11 @@ def main():
         help=f"Cover image format (default: {config.cover_format})",
     )
     parser.add_argument(
+        "--genre",
+        type=str,
+        help="Genre to set for all songs downloaded from the given URL(s)",
+    )
+    parser.add_argument(
         "--join-artists",
         action=argparse.BooleanOptionalAction,
         dest="metadata_join_artists",
@@ -175,6 +180,9 @@ def main():
 
     # Parse command line arguments
     args = vars(parser.parse_args())
+    genre = args.pop("genre", None)
+    if genre is not None and not args.get("urls"):
+        parser.error("--genre requires at least one URL")
 
     # Load config from global file
     try:
@@ -190,6 +198,12 @@ def main():
 
     # Override with the options given on the command line
     config.update(**args)
+    if genre is not None:
+        # Also takes priority over the genres of configured downloads
+        config.metadata = {**config.metadata, "genre": genre}
+        for download in config.downloads:
+            if isinstance(download.get("metadata"), dict):
+                download["metadata"].pop("genre", None)
 
     if config.print_config:
         print(config.as_toml(), end="")
@@ -206,7 +220,11 @@ def main():
         _print_error(f"Error initializing YTMusicDL: {e}")
 
     try:
-        ytmusicdl.download_many(config.urls)
+        urls = config.urls
+        if not args.get("urls"):
+            # No URLs given, get everything defined in the config files
+            urls = urls + [download["url"] for download in config.downloads]
+        ytmusicdl.download_many(list(dict.fromkeys(urls)))
     except Exception as e:
         ytmusicdl.log.error("Error during download: %s", e)
         sys.exit(1)

@@ -161,6 +161,29 @@ Use `--print-config` to see all options and their current values. The output can
 
 Existing `ytmusicdl.json` files still work, but are ignored if there is a `ytmusicdl.toml` in the same directory.
 
+### Settings for each download
+
+Add a `[[downloads]]` section for each URL that needs its own options, after all other options:
+
+```toml
+format = "m4a"
+
+[[downloads]]
+url = "https://music.youtube.com/playlist?list=PLabc"
+metadata = { genre = "Drum & Bass" }
+
+[[downloads]]
+url = "https://music.youtube.com/playlist?list=PLxyz"
+output_template = "Mixes/{song_artist} - {song_title}.{ext}"
+metadata = { genre = "House" }
+```
+
+- Running `ytmusicdl` without a URL downloads all of them.
+- Running it with a URL only downloads that URL, using its options from the config file if there are any.
+- `metadata` sets a tag to a fixed value for all songs. Only `genre` is supported. For a single run, use `--genre` instead.
+- Options that apply to the whole run can't be set here, like `base_path`, `archive_file`, and the login and log options.
+- Songs that were already downloaded are skipped, so their tags are not updated.
+
 ### Compilations
 
 Albums by "Various Artists" are marked as compilations in M4A files. To do the same for other album artists, such as record labels, add them to `compilation_artists` (upper and lower case are treated the same):

@@ -8,6 +8,10 @@ from typing import Any, Literal, get_args, get_origin
 from ytmusicdl.types import AudioFormat, AudioQuality, CoverFormat
 
 
+# Tags that can be set to a fixed value with the metadata option
+METADATA_KEYS = {"genre"}
+
+
 def _matches_type(value: Any, expected: Any) -> bool:
     """Check a value against the kinds of types used by the Config fields"""
     origin = get_origin(expected)
@@ -127,6 +131,11 @@ class Config:
     print_config: bool = False
     ytdlp_config: dict = field(default_factory=dict)
 
+    # Fixed tag values, see METADATA_KEYS
+    metadata: dict = field(default_factory=dict)
+    # Downloads with their own options, see downloads.py
+    downloads: list[dict] = field(default_factory=list)
+
     def as_dict(self) -> dict[str, Any]:
         """Return the configuration as a dictionary."""
         return asdict(self)
@@ -138,15 +147,26 @@ class Config:
             if key == "print_config":
                 # Only makes sense on the command line
                 continue
+            if key == "downloads":
+                # Tables must come after all other options
+                continue
             if value is None:
                 lines.append(f"# {key} is not set")
             else:
                 lines.append(f"{key} = {_toml_value(value)}")
 
+        for download in self.downloads:
+            lines += ["", "[[downloads]]"]
+            lines += [
+                f"{_toml_key(key)} = {_toml_value(value)}"
+                for key, value in download.items()
+                if value is not None
+            ]
+
         return "\n".join(lines) + "\n"
 
     def update(self, **options) -> None:
-        """Update options with new values. URLs are added to the existing ones."""
+        """Update options with new values. URLs and downloads are added to the existing ones."""
         unknown = options.keys() - {f.name for f in fields(self)}
         if unknown:
             raise ValueError(
@@ -154,8 +174,8 @@ class Config:
             )
 
         for key, value in options.items():
-            if key == "urls" and isinstance(value, list):
-                value = self.urls + value
+            if key in ("urls", "downloads") and isinstance(value, list):
+                value = getattr(self, key) + value
             setattr(self, key, value)
 
     def update_from_file(self, config_file: str | Path) -> None:
@@ -201,6 +221,14 @@ class Config:
                 raise ValueError(
                     f"Invalid value for '{f.name}': {value!r}, expected {_type_name(f.type)}."
                 )
+
+        for key, value in self.metadata.items():
+            if key not in METADATA_KEYS:
+                raise ValueError(
+                    f"Unknown metadata '{key}', expected one of: {', '.join(sorted(METADATA_KEYS))}."
+                )
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"Metadata '{key}' must be a non-empty string.")
 
         if self.archive_file and not self.archive_file.endswith(".json"):
             raise ValueError("Archive file must be a JSON file.")
