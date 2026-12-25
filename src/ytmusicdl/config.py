@@ -58,6 +58,8 @@ class Config:
     cover_size: int = 500
     # Many players only support a single artist value
     metadata_join_artists: bool = True
+    # Album artists that mark an album as a compilation, besides "Various Artists"
+    compilation_artists: list[str] = field(default_factory=list)
     write_cover: bool = False
     write_lyrics: bool = False
     write_playlist_file: bool = True

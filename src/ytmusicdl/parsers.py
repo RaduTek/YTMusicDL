@@ -29,8 +29,11 @@ class Parser:
         """Generate an ID for unknown objects"""
         return "unknown_" + self._get_random_id()
 
-    def is_various_artists(self, artists: list[Artist]) -> bool:
-        return any(a["name"] == VARIOUS_ARTISTS["name"] for a in artists)
+    def is_compilation(self, artists: list[Artist]) -> bool:
+        """Check if any of the album artists mark the album as a compilation"""
+        names = [VARIOUS_ARTISTS["name"], *self.config.compilation_artists]
+        names = {name.strip().casefold() for name in names}
+        return any(a["name"].strip().casefold() in names for a in artists)
 
     def parse_artist(self, data: dict) -> Artist:
         """Parse an artist from a YouTube Music track response"""
@@ -124,6 +127,10 @@ class Parser:
             # Available in album tracks
             song["index"] = data["trackNumber"]
 
+        if "isExplicit" in data:
+            # Available in album and playlist tracks
+            song["explicit"] = data["isExplicit"]
+
         if "year" in data:
             # Available in watch playlist
             song["year"] = data["year"]
@@ -152,7 +159,7 @@ class Parser:
         album["total"] = data["trackCount"]
         album["artists"] = self.parse_artists(data["artists"])
         album["cover"] = self.parse_cover_art(data["thumbnails"])
-        album["compilation"] = self.is_various_artists(album["artists"])
+        album["compilation"] = self.is_compilation(album["artists"])
 
         return album
 
@@ -201,6 +208,8 @@ class Parser:
                 album["songs"][song["id"]] = old_song
 
                 song["index"] = old_song["index"]
+                if "explicit" in old_song:
+                    song["explicit"] = old_song["explicit"]
 
                 return old_song["index"]
 

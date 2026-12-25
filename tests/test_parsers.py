@@ -66,6 +66,37 @@ def test_album_credited_to_various_artists_is_compilation(parser):
     assert album["compilation"] is True
 
 
+@pytest.mark.parametrize(
+    "names, expected",
+    [
+        (["various artists"], True),
+        (["Some Label"], True),
+        (["Artist", "SOME LABEL"], True),
+        (["Artist"], False),
+        (["Some Label Band"], False),
+    ],
+)
+def test_configured_compilation_artists(parser, config, names, expected):
+    config.compilation_artists = ["Some label"]
+    artists = [{"name": name, "id": None} for name in names]
+    album = parser.parse_album_data(make_album(artists=artists), "MPRE1")
+    assert album["compilation"] is expected
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_explicit_flag(parser, explicit):
+    song = parser.parse_track_song(make_track(isExplicit=explicit))
+    assert song["explicit"] is explicit
+
+
+def test_find_song_in_albumlist_copies_explicit(parser):
+    album = make_album(tracks=[make_track(isExplicit=True)])
+    album = parser.parse_album_data_list(album, "MPRE1")
+    song = {"id": "vid2", "title": "Track", "type": "audio", "duration": 100}
+    parser.find_song_in_albumlist(song, album)
+    assert song["explicit"] is True
+
+
 def test_parse_album_data(parser):
     assert parser.parse_album_data(make_album(), "MPRE1") == {
         "id": "MPRE1",

@@ -143,6 +143,20 @@ Notice: The output template must end in `.{ext}`, as hard-coding a file extensio
   - `date`, `time`, `date_time` - date and/or approximate time of download
   - `ext` - **can only be used at the end of the template**
 
+## Configuration file
+
+Options can be set in JSON files, using the names shown by `--print-config`. They are loaded from `~/.config/ytmusicdl.json`, then from `ytmusicdl.json` in the base path. Options given on the command line take priority.
+
+### Compilations
+
+Albums by "Various Artists" are marked as compilations in M4A files. To do the same for other album artists, such as record labels, add them to `compilation_artists` (upper and lower case are treated the same):
+
+```json
+{
+    "compilation_artists": ["Ministry of Sound", "Some Record Label"]
+}
+```
+
 ## Archive file
 
 The archive file will store a list of song IDs that have been previously downloaded.

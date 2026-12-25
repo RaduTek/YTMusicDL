@@ -274,8 +274,11 @@ class YTMusicDL:
         song["album"] = album
 
         if song["id"] in album["songs"]:
-            # Find song index from album list
-            song["index"] = album["songs"][song["id"]]["index"]
+            # Get data that is only available in the album list
+            album_song = album["songs"][song["id"]]
+            song["index"] = album_song["index"]
+            if "explicit" in album_song:
+                song["explicit"] = album_song["explicit"]
         else:
             # Try to find the song in the album song list by track name
             # Unlikely to reach this point

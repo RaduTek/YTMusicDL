@@ -75,6 +75,7 @@ class Song(Sourceable):
     lyrics: NotRequired[str]
     lyrics_source: NotRequired[str]
     index: NotRequired[int]
+    explicit: NotRequired[bool]
     album: NotRequired[Album]
     playlist: NotRequired[dict]
     playlist_index: NotRequired[int]

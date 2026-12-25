@@ -171,3 +171,27 @@ def test_m4a_album_total_without_track_number(m4a_tags, config):
     song = {"title": "Song", "album": {"title": "Album", "total": 12}}
     embed_metadata("song.m4a", song, config)
     assert "trkn" not in m4a_tags
+
+
+def test_m4a_explicit_and_compilation(m4a_tags, config):
+    song = {
+        "title": "Song",
+        "explicit": True,
+        "album": {"title": "Album", "compilation": True},
+    }
+    embed_metadata("song.m4a", song, config)
+    assert m4a_tags["rtng"] == [1]
+    assert m4a_tags["cpil"] is True
+
+
+@pytest.mark.parametrize(
+    "song",
+    [
+        {"title": "Song"},
+        {"title": "Song", "explicit": False, "album": {"title": "A", "compilation": False}},
+    ],
+)
+def test_m4a_not_explicit_or_compilation(m4a_tags, config, song):
+    embed_metadata("song.m4a", song, config)
+    assert "rtng" not in m4a_tags
+    assert "cpil" not in m4a_tags

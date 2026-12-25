@@ -28,3 +28,39 @@ def test_does_not_modify_given_config():
     config = Config()
     ytmusicdl.YTMusicDL(config)
     assert config == Config()
+
+
+def test_song_with_album_gets_index_and_explicit_from_album(monkeypatch):
+    class FakeYTMusic:
+        def get_watch_playlist(self, id, limit):
+            album = {"id": "MPRE_test", "name": "Album"}
+            return {"tracks": [{"videoId": id, "title": "Song", "album": album}]}
+
+        def get_album(self, id):
+            return {
+                "audioPlaylistId": "OLAK5uy_x",
+                "title": "Album",
+                "type": "Album",
+                "year": "2021",
+                "duration_seconds": 100,
+                "trackCount": 1,
+                "artists": None,
+                "thumbnails": [{"url": "https://img/x=s60", "width": 60}],
+                "tracks": [
+                    {
+                        "videoId": "vid1",
+                        "title": "Song",
+                        "trackNumber": 3,
+                        "isExplicit": True,
+                    }
+                ],
+            }
+
+    monkeypatch.setattr(ytmusicdl, "YTMusic", FakeYTMusic)
+    ytmdl = ytmusicdl.YTMusicDL(Config(album_song_instead_of_video=False))
+    monkeypatch.setattr(ytmdl, "album_data_cache", {})
+
+    song = ytmdl.get_song_with_album("vid1")
+    assert song["index"] == 3
+    assert song["explicit"] is True
+    assert song["album"]["compilation"] is True

@@ -9,6 +9,10 @@ from mutagen.mp4 import MP4, MP4Cover
 from mutagen.oggopus import OggOpus
 
 
+# Value of the iTunes content advisory tag for explicit tracks
+ITUNES_EXPLICIT = 1
+
+
 def __artist_names(artists: list[Artist], config: Config) -> list[str]:
     """Get artist names as tag values, joined into a single value if configured"""
     names = [artist["name"] for artist in artists]
@@ -37,6 +41,9 @@ def __embed_aac(file: str, song: Song, config: Config):
     if "index" in song:
         audio["trkn"] = [(song["index"], 1)]
 
+    if song.get("explicit"):
+        audio["rtng"] = [ITUNES_EXPLICIT]
+
     if "album" in song:
         album = song["album"]
         audio["\xa9alb"] = album["title"]
@@ -47,6 +54,8 @@ def __embed_aac(file: str, song: Song, config: Config):
             audio["aART"] = __artist_names(album["artists"], config)
         if "total" in album and "index" in song:
             audio["trkn"] = [(song["index"], album["total"])]
+        if album.get("compilation"):
+            audio["cpil"] = True
 
         if "cover_data" in album:
             audio["covr"] = [MP4Cover(album["cover_data"], imageformat=imageformat)]
