@@ -184,6 +184,14 @@ metadata = { genre = "House" }
 - Options that apply to the whole run can't be set here, like `base_path`, `archive_file`, and the login and log options.
 - Songs that were already downloaded are skipped, so their tags are not updated.
 
+### Genres
+
+YT Music doesn't provide genres, so they are looked up on iTunes by artist and title. If there is no good match, the genre is left empty.
+
+iTunes genres are broad, for example Drum & Bass songs are usually `Dance` or `Electronic`. To use a more specific genre, set it for the download as shown above. A genre that you set is always used instead of the one from iTunes.
+
+The lookup sends artist names and song titles to Apple. To turn it off, set `genre_lookup = false` or use `--no-genre-lookup`.
+
 ### Compilations
 
 Albums by "Various Artists" are marked as compilations in M4A files. To do the same for other album artists, such as record labels, add them to `compilation_artists` (upper and lower case are treated the same):

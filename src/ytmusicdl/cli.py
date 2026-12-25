@@ -109,6 +109,11 @@ def main():
         help="Genre to set for all songs downloaded from the given URL(s)",
     )
     parser.add_argument(
+        "--genre-lookup",
+        action=argparse.BooleanOptionalAction,
+        help="Look up genres on iTunes when no genre is set (default: enabled)",
+    )
+    parser.add_argument(
         "--join-artists",
         action=argparse.BooleanOptionalAction,
         dest="metadata_join_artists",

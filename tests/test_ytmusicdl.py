@@ -83,3 +83,24 @@ def test_download_uses_its_own_config(monkeypatch):
     # The normal config is restored, even after an error
     ytmdl.download_many(["https://music.youtube.com/playlist?list=PLa", "PLb"])
     assert used == [(100, {"genre": "House"}), (500, {})]
+
+
+@pytest.mark.parametrize(
+    "options, expected, lookups",
+    [
+        ({}, "Dance", 1),
+        ({"metadata": {"genre": "Drum & Bass"}}, "Drum & Bass", 0),
+        ({"genre_lookup": False}, None, 0),
+    ],
+)
+def test_genre_lookup_is_only_a_fallback(monkeypatch, options, expected, lookups):
+    ytmdl = ytmusicdl.YTMusicDL(Config(**options))
+    calls = []
+
+    def find(song):
+        calls.append(song)
+        return "Dance"
+
+    monkeypatch.setattr(ytmdl.genre_lookup, "find", find)
+    assert ytmdl._get_genre({"title": "Song"}) == expected
+    assert len(calls) == lookups

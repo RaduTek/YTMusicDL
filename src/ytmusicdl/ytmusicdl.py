@@ -16,6 +16,7 @@ import ytmusicdl.utils as utils
 from ytmusicdl.logger import init_logger, CustomLogger, print_stats, print_versions
 from ytmusicdl.types import *
 from ytmusicdl.config import Config
+from ytmusicdl.genres import GenreLookup
 from ytmusicdl.metadata import embed_metadata
 from ytmusicdl.archive import Archive, playlist_to_archive
 from ytmusicdl.m3ufile import write_playlist_file
@@ -37,6 +38,7 @@ class YTMusicDL:
     parser: Parser
     downloader: Downloader
     downloads: dict[str, Download]
+    genre_lookup: GenreLookup
     archive: Archive | None = None
 
     def __init__(self, config: Config | None = None):
@@ -77,6 +79,7 @@ class YTMusicDL:
 
         self.parser = Parser(self.config)
         self.downloader = Downloader(self.config)
+        self.genre_lookup = GenreLookup()
 
         if self.config.archive_file:
             self.archive = Archive(self.config.archive_file)
@@ -345,6 +348,14 @@ class YTMusicDL:
 
         return playlist
 
+    def _get_genre(self, song: Song) -> str | None:
+        """Get the genre from the configuration, or look it up if it isn't set"""
+        if "genre" in self.config.metadata:
+            return self.config.metadata["genre"]
+        if self.config.genre_lookup:
+            return self.genre_lookup.find(song)
+        return None
+
     def download_song(self, song: Song | Source | str) -> str:
         """Download a song from a source to the output path"""
 
@@ -412,8 +423,9 @@ class YTMusicDL:
 
                 self.downloader.download_audio(song, str(output_path))
 
-                if "genre" in self.config.metadata:
-                    song["genre"] = self.config.metadata["genre"]
+                genre = self._get_genre(song)
+                if genre:
+                    song["genre"] = genre
 
                 embed_metadata(str(output_path), song, self.config)
 
