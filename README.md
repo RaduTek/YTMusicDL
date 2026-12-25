@@ -18,14 +18,19 @@ Command line tool to download music from YT Music with appropriate metadata.
 
 ### Prerequisites:
 
-- **Python** 3.8+ [(Official Website)](https://www.python.org/downloads/)
-- `pillow` [(Official Website)](https://python-pillow.org/) [(PyPI)](https://pypi.org/project/Pillow/) (install using `pip`)
-- `ytmusicapi` [(GitHub)](https://github.com/sigma67/ytmusicapi) [(Documentation)](https://ytmusicapi.readthedocs.io/en/latest/index.html) [(PyPI)](https://pypi.org/project/ytmusicapi/) (install using `pip`)
-- `music_tag` [(GitHub)](https://github.com/KristoforMaynard/music-tag) [(PyPI)](https://pypi.org/project/music-tag/) (install using `pip`)
-- `yt-dlp` [(GitHub)](https://github.com/yt-dlp/yt-dlp/) [(PyPI)](https://pypi.org/project/yt-dlp/) (install using `pip`)
-- `FFMPEG` (required by `yt-dlp`)
+- **Python** 3.13+ [(Official Website)](https://www.python.org/downloads/)
+- **FFmpeg** (required by `yt-dlp`)
   - **For Windows**: must be added to `%PATH%` [(Recommended: yt_dlp provided builds - GitHub)](https://github.com/yt-dlp/FFmpeg-Builds)
   - **For Linux**: Install from your package manager
+- **Deno** [(Official Website)](https://deno.com/) (used by `yt-dlp` to solve YouTube's JavaScript challenges, must be in `PATH`)
+  - Without it, some formats may be missing and downloads may fail with `HTTP Error 403: Forbidden`
+
+The required Python packages are installed automatically by `pip`:
+
+- `yt-dlp[default]` [(GitHub)](https://github.com/yt-dlp/yt-dlp/) [(PyPI)](https://pypi.org/project/yt-dlp/)
+- `ytmusicapi` [(GitHub)](https://github.com/sigma67/ytmusicapi) [(Documentation)](https://ytmusicapi.readthedocs.io/en/latest/index.html) [(PyPI)](https://pypi.org/project/ytmusicapi/)
+- `mutagen` [(GitHub)](https://github.com/quodlibet/mutagen) [(PyPI)](https://pypi.org/project/mutagen/)
+- `pillow` [(Official Website)](https://python-pillow.org/) [(PyPI)](https://pypi.org/project/Pillow/)
 
 ## Usage
 
