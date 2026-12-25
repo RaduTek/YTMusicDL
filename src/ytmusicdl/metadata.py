@@ -1,5 +1,10 @@
+import base64
+from io import BytesIO
+from PIL import Image
 from ytmusicdl.types import Song
 from ytmusicdl.config import Config
+from mutagen.flac import Picture
+from mutagen.id3 import PictureType
 from mutagen.mp4 import MP4, MP4Cover
 from mutagen.oggopus import OggOpus
 
@@ -42,10 +47,48 @@ def __embed_aac(file: str, song: Song, config: Config):
     audio.save()
 
 
+def __opus_picture(cover_data: bytes) -> str:
+    """Encode cover art as a base64 FLAC picture block, as used by Vorbis comments"""
+    picture = Picture()
+    picture.type = PictureType.COVER_FRONT
+    picture.data = cover_data
+
+    with Image.open(BytesIO(cover_data)) as image:
+        picture.mime = image.get_format_mimetype()
+        picture.width, picture.height = image.size
+        picture.depth = len(image.getbands()) * 8
+
+    return base64.b64encode(picture.write()).decode("ascii")
+
+
 def __embed_opus(file: str, song: Song, config: Config):
     audio = OggOpus(file)
+    album = song.get("album", {})
 
     audio["title"] = song["title"]
+
+    if "artists" in song:
+        audio["artist"] = [artist["name"] for artist in song["artists"]]
+
+    # Album year takes priority over the song year
+    year = album.get("year") or song.get("year")
+    if year:
+        audio["date"] = str(year)
+
+    if song.get("index") is not None:
+        audio["tracknumber"] = str(song["index"])
+
+    if "title" in album:
+        audio["album"] = album["title"]
+    if "artists" in album:
+        audio["albumartist"] = [artist["name"] for artist in album["artists"]]
+    if album.get("total"):
+        audio["tracktotal"] = str(album["total"])
+
+    # Song cover takes priority over the album cover
+    cover_data = song.get("cover_data") or album.get("cover_data")
+    if cover_data:
+        audio["metadata_block_picture"] = __opus_picture(cover_data)
 
     audio.save()
 

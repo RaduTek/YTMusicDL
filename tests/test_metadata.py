@@ -1,0 +1,116 @@
+import base64
+import struct
+from io import BytesIO
+
+import pytest
+from mutagen.flac import Picture
+from mutagen.ogg import OggPage
+from mutagen.oggopus import OggOpus
+from PIL import Image
+
+from ytmusicdl.metadata import embed_metadata
+
+
+@pytest.fixture
+def opus_file(tmp_path) -> str:
+    """Minimal Opus file containing a single silent frame"""
+    packets = [
+        b"OpusHead" + struct.pack("<BBHIhB", 1, 2, 0, 48000, 0, 0),
+        b"OpusTags" + struct.pack("<I", 4) + b"test" + struct.pack("<I", 0),
+        b"\xfc\xff\xfe",
+    ]
+    file = tmp_path / "song.opus"
+    with open(file, "wb") as f:
+        for sequence, packet in enumerate(packets):
+            page = OggPage()
+            page.serial = 1
+            page.sequence = sequence
+            page.packets = [packet]
+            page.first = sequence == 0
+            page.last = sequence == len(packets) - 1
+            page.position = 960 if page.last else 0
+            f.write(page.write())
+    return str(file)
+
+
+@pytest.fixture
+def opus_config(config):
+    config["format"] = "opus"
+    return config
+
+
+def make_cover(format: str, size: tuple[int, int] = (40, 30)) -> bytes:
+    output = BytesIO()
+    Image.new("RGB", size, "red").save(output, format=format)
+    return output.getvalue()
+
+
+def read_picture(file: str) -> Picture:
+    [data] = OggOpus(file)["metadata_block_picture"]
+    return Picture(base64.b64decode(data))
+
+
+def test_opus_full_metadata(opus_file, opus_config):
+    song = {
+        "title": "Song ă",
+        "artists": [{"name": "A", "id": "a"}, {"name": "B", "id": "b"}],
+        "year": "2020",
+        "index": 2,
+        "album": {
+            "title": "Album",
+            "artists": [{"name": "Various Artists", "id": "VARIOUS"}],
+            "year": "2021",
+            "total": 12,
+        },
+    }
+    embed_metadata(opus_file, song, opus_config)
+
+    assert dict(OggOpus(opus_file)) == {
+        "title": ["Song ă"],
+        "artist": ["A", "B"],
+        "date": ["2021"],
+        "tracknumber": ["2"],
+        "album": ["Album"],
+        "albumartist": ["Various Artists"],
+        "tracktotal": ["12"],
+    }
+
+
+def test_opus_title_only(opus_file, opus_config):
+    embed_metadata(opus_file, {"title": "Song"}, opus_config)
+    assert dict(OggOpus(opus_file)) == {"title": ["Song"]}
+
+
+def test_opus_partial_album_uses_song_year(opus_file, opus_config):
+    # Album data from a watch playlist only has an ID and a title
+    song = {"title": "Song", "year": "2020", "album": {"id": "x", "title": "Album"}}
+    embed_metadata(opus_file, song, opus_config)
+    assert dict(OggOpus(opus_file)) == {
+        "title": ["Song"],
+        "date": ["2020"],
+        "album": ["Album"],
+    }
+
+
+@pytest.mark.parametrize("format, mime", [("jpeg", "image/jpeg"), ("png", "image/png")])
+def test_opus_album_cover(opus_file, opus_config, format, mime):
+    cover = make_cover(format)
+    song = {"title": "Song", "album": {"title": "Album", "cover_data": cover}}
+    embed_metadata(opus_file, song, opus_config)
+
+    picture = read_picture(opus_file)
+    assert picture.data == cover
+    assert picture.mime == mime
+    assert picture.type == 3  # Front cover
+    assert (picture.width, picture.height, picture.depth) == (40, 30, 24)
+
+
+def test_opus_song_cover_takes_priority(opus_file, opus_config):
+    song_cover = make_cover("png", (10, 10))
+    song = {
+        "title": "Song",
+        "cover_data": song_cover,
+        "album": {"title": "Album", "cover_data": make_cover("png")},
+    }
+    embed_metadata(opus_file, song, opus_config)
+    assert read_picture(opus_file).data == song_cover
