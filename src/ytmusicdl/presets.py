@@ -4,8 +4,8 @@ presets = {
     "output_template": {
         "default": "{song_title} - {song_artist} [{song_id}].{ext}",
         "song_artist": "{song_title} - {song_artist}.{ext}",
-        "artist_album_song": "{album_artist}/{album_title}/{song_index} - {song_title}.{ext}",
-        "artist_albumyear_song": "{album_artist}/{album_title} ({album_year})/{song_index} - {song_title}.{ext}",
+        "artist_album_song": "{album_artist|song_artist}/{album_title}/{song_index} - {song_title}.{ext}",
+        "artist_albumyear_song": "{album_artist|song_artist}/{album_title} ({album_year})/{song_index} - {song_title}.{ext}",
     }
 }
 

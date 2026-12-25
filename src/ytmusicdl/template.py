@@ -42,7 +42,7 @@ def get_template_key(key: str, song: Song, config: Config) -> str:
         key = key[6:]
 
         if key == "artist":
-            return song["artists"][0]["name"]
+            return song["album"]["artists"][0]["name"]
         elif key == "artists":
             return config.artist_separator.join(
                 [artist["name"] for artist in song["album"]["artists"]]

@@ -85,11 +85,23 @@ def test_parse_template_sanitizes_values_but_keeps_template_separators(song, con
     )
 
 
-@pytest.mark.xfail(
-    strict=True, reason="album_artist returns the song's artist, not the album's"
-)
+# Regression: used to return the song's artist
 def test_album_artist_uses_album_artist(song, config):
     assert parse_template("{album_artist}.{ext}", song, config) == "Album Artist 1.m4a"
+
+
+@pytest.mark.parametrize("preset", ["artist_album_song", "artist_albumyear_song"])
+def test_folder_presets_use_album_artist(preset, song, config):
+    template = presets["output_template"][preset]
+    assert parse_template(template, song, config).startswith("Album Artist 1/")
+
+
+@pytest.mark.parametrize("preset", ["artist_album_song", "artist_albumyear_song"])
+def test_folder_presets_fall_back_to_song_artist(preset, song, config):
+    # Without full metadata, albums only have an ID and a title
+    del song["album"]["artists"]
+    template = presets["output_template"][preset]
+    assert parse_template(template, song, config).startswith("Artist 1/")
 
 
 @pytest.mark.xfail(
