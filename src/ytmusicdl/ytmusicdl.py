@@ -1,4 +1,5 @@
 import copy
+import json
 import random
 import time
 import traceback
@@ -12,7 +13,7 @@ import ytmusicdl.url as url
 import ytmusicdl.utils as utils
 from ytmusicdl.logger import init_logger, CustomLogger, print_stats, print_versions
 from ytmusicdl.types import *
-from ytmusicdl.config import Config, default_config, validate_config
+from ytmusicdl.config import Config
 from ytmusicdl.metadata import embed_metadata
 from ytmusicdl.archive import Archive, playlist_to_archive
 from ytmusicdl.m3ufile import write_playlist_file
@@ -33,26 +34,24 @@ class YTMusicDL:
     # Components
     parser: Parser
     downloader: Downloader
-    archive: Archive = None
+    archive: Archive | None = None
 
-    def __init__(self, config: Config = None):
+    def __init__(self, config: Config | None = None):
         """Create a new YTMusicDL object"""
 
-        # Load default configuration
-        self.config = default_config()
+        if not config:
+            config = Config()
 
-        # Update configuration with provided values
-        if config is not None:
-            self.config.update(config)
+        print(json.dumps(config.as_dict(), indent=4))  # Debugging statement
 
-        # Validate configuration
-        validate_config(self.config)
+        self.config = config
+        self.config.validate()
 
         # Set up logger
         self.log = init_logger(self.config)
         print_versions()
 
-        self.base_path = Path(self.config["base_path"]).resolve()
+        self.base_path = Path(self.config.base_path).resolve()
         self.log.debug(f"Base path: {self.base_path}")
 
         # Replace preset placeholders
@@ -62,24 +61,24 @@ class YTMusicDL:
         self.ytmusic = YTMusic()
 
         # Spawn a separate ytmusicapi object for authenticated requests
-        if self.config["auth_file"]:
-            self.log.debug(f"Using auth file: {self.config['auth_file']}")
-            auth_file = Path(self.config["auth_file"]).expanduser().resolve()
+        if self.config.auth_file:
+            self.log.debug(f"Using auth file: {self.config.auth_file}")
+            auth_file = Path(self.config.auth_file).expanduser().resolve()
             self.ytmusic_auth = YTMusic(auth=str(auth_file))
 
         self.parser = Parser(self.config)
         self.downloader = Downloader(self.config)
 
-        if self.config["archive_file"]:
-            self.archive = Archive(self.config["archive_file"])
-            self.log.debug(f"Archive file: {self.config["archive_file"]}")
+        if self.config.archive_file:
+            self.archive = Archive(self.config.archive_file)
+            self.log.debug(f"Archive file: {self.config.archive_file}")
 
     def _cooldown(self, ratio: int = 1):
         """Cooldown function to prevent hitting API limits"""
-        if self.config["cooldown_duration"] > 0:
+        if self.config.cooldown_duration > 0:
             duration = random.randint(
-                self.config["cooldown_duration"] // 2,
-                self.config["cooldown_duration"],
+                self.config.cooldown_duration // 2,
+                self.config.cooldown_duration,
             ) // ratio
             self.log.debug(
                 f"Sleeping for {duration} seconds..."
@@ -173,9 +172,13 @@ class YTMusicDL:
         browse_id = source["id"]
         playlist_id = None
 
-        if source["type"] == "playlist" and source["subtype"] == "album":
+        if source["type"] == "playlist" and "subtype" in source and source["subtype"] == "album":
             playlist_id = browse_id
             browse_id = self.get_album_id_from_playlist(browse_id)
+            if not browse_id:
+                raise ValueError(
+                    f"Could not find album browseId for playlist: {playlist_id}"
+                )
         elif source["type"] != "album":
             raise ValueError(
                 f"Invalid source type: '{source['type']}', expected type 'album' or 'playlist' with subtype 'album'."
@@ -191,7 +194,7 @@ class YTMusicDL:
         else:
             self.log.debug(f"Fetching album data for browseId: {browse_id}")
 
-            if self.ytmusic_auth and self.config["use_auth_for_album_data"]:
+            if self.ytmusic_auth and self.config.use_auth_for_album_data:
                 # Use authenticated YTMusic instance if available
                 # So we get songs instead of music videos in album playlist (if the auth account has Premium)
                 self.log.debug(
@@ -209,7 +212,7 @@ class YTMusicDL:
                 album["playlist_id"] = playlist_id
 
             # Replace video versions with audio versions
-            if self.config["album_song_instead_of_video"]:
+            if self.config.album_song_instead_of_video:
                 self.__get_album_audio_counterparts(album)
 
             # Add album to cache, so it won't need to be loaded from the server again
@@ -219,7 +222,7 @@ class YTMusicDL:
         if not songs:
             album_only = copy.copy(album)
             album_only.pop("songs")
-            return Album(**album_only)
+            return Album(**album_only) #type: ignore
 
         return album
 
@@ -231,7 +234,7 @@ class YTMusicDL:
     def get_album_list(self, source: Source | str) -> AlbumList:
         """Get metadata for album source, including songs"""
 
-        return self.__get_album_info(source, True)
+        return self.__get_album_info(source, True) #type: ignore
 
     def get_song_info(self, source: Source | str) -> Song:
         """Get metadata for song source"""
@@ -242,6 +245,9 @@ class YTMusicDL:
         id = source["id"]
 
         self.last_raw_data = data = self.ytmusic.get_watch_playlist(id, limit=2)
+
+        if not data or "tracks" not in data or type(data["tracks"]) != list or len(data["tracks"]) == 0:
+            raise ValueError(f"Could not find song info for source: {source}")
 
         song = self.parser.parse_track_song(data["tracks"][0])
         song["source"] = source
@@ -287,7 +293,7 @@ class YTMusicDL:
 
         try:
             self.last_raw_data = data = self.ytmusic.get_playlist(
-                source["id"], limit=self.config["playlist_limit"]
+                source["id"], limit=self.config.playlist_limit
             )
         except KeyboardInterrupt:
             raise
@@ -297,7 +303,7 @@ class YTMusicDL:
                     "Trying to fetch playlist with authenticated YTMusic instance..."
                 )
                 self.last_raw_data = data = self.ytmusic_auth.get_playlist(
-                    source["id"], limit=self.config["playlist_limit"]
+                    source["id"], limit=self.config.playlist_limit
                 )
             else:
                 raise
@@ -315,7 +321,7 @@ class YTMusicDL:
 
         if self.archive and self.archive.song_exists(song["id"]):
             song_archived = self.archive.get_song(song["id"])
-            if not self.config["hide_archive_message"]:
+            if not self.config.hide_archive_message:
                 self.log.info(
                     f"Song '{song_archived["title"]}' already exists in archive, skipping download."
                 )
@@ -323,12 +329,12 @@ class YTMusicDL:
 
         if not is_sourceable(song):
             self.log.status("Loading song info...")
-            if self.config["song_full_metadata"]:
+            if self.config.song_full_metadata:
                 song = self.get_song_with_album(song)
             else:
                 song = self.get_song_info(song)
 
-        if self.config["song_full_metadata"] and not song.get("metadataFull", False):
+        if self.config.song_full_metadata and not song.get("metadataFull", False):
             song_extra = self.get_song_with_album(song["source"])
             song.update(song_extra)
 
@@ -336,11 +342,11 @@ class YTMusicDL:
 
         self.log.status(f"Downloading song: {utils.sourceable_str(song)}...")
 
-        output_file = parse_template(self.config["output_template"], song, self.config)
+        output_file = parse_template(self.config.output_template, song, self.config)
         output_path = self.base_path / output_file
 
         if output_path.exists():
-            if self.config["skip_existing"]:
+            if self.config.skip_existing:
                 self.log.info(
                     f"File '{output_file}' already exists, skipping download."
                 )
@@ -362,7 +368,7 @@ class YTMusicDL:
 
         try:
 
-            if self.config["skip_download"]:
+            if self.config.skip_download:
                 self.log.warning(
                     "Skipped audio download (--skip-download option enabled)."
                 )
@@ -484,7 +490,7 @@ class YTMusicDL:
             playlist_file = (
                 sanitize_value(playlist["title"], self.config)
                 + "."
-                + self.config["playlist_extension"]
+                + self.config.playlist_extension
             )
             self.archive.add_playlist(
                 playlist_id=playlist["id"],
@@ -494,7 +500,7 @@ class YTMusicDL:
             )
 
         # Write the playlist file
-        if self.config["write_playlist_file"] and downloaded:
+        if self.config.write_playlist_file and downloaded:
             self.log.status("Writing playlist file...")
             try:
                 archive_playlist = None
@@ -527,7 +533,7 @@ class YTMusicDL:
         self.log.status("Loading library songs...")
 
         songs = self.ytmusic_auth.get_library_songs(
-            self.config["library_songs_limit"], order=self.config["library_order"]
+            self.config.library_songs_limit, order=self.config.library_order
         )
 
         self.log.status("Parsing song entries...")

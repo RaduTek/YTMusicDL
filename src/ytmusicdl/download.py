@@ -36,12 +36,10 @@ class Downloader:
 
         output_path = output_path.replace("{ext}", "%(ext)s")
 
-        silent = self.config.get("supress_ytdlp_output", True) and not self.config.get(
-            "verbose", False
-        )
+        silent = self.config.supress_ytdlp_output and not self.config.verbose
 
         ytdlp_opts = {
-            "format": ytdlp_format_map[self.config["format"]][self.config["quality"]],
+            "format": ytdlp_format_map[self.config.format][self.config.quality],
             "extractaudio": True,
             "quiet": silent,
             "no_warnings": silent,
@@ -50,24 +48,21 @@ class Downloader:
             "postprocessors": [
                 {
                     "key": "FFmpegExtractAudio",
-                    "preferredcodec": self.config["format"],
+                    "preferredcodec": self.config.format,
                 }
             ],
         }
 
-        if self.config["cookies_from_browser"] is not None:
-            ytdlp_opts["cookiesfrombrowser"] = (self.config["cookies_from_browser"],)
+        if self.config.cookies_file is not None:
+            ytdlp_opts["cookiefile"] = self.config.cookies_file
 
-        if self.config["cookies_file"] is not None:
-            ytdlp_opts["cookiefile"] = self.config["cookies_file"]
-
-        if self.config.get("ytdlp_config", None) is not None:
+        if self.config.ytdlp_config is not None:
             # Load additional yt-dlp options from config
             # Merge with existing postprocessors if any
             postprocessors = ytdlp_opts.get("postprocessors", [])
-            postprocessors += self.config["ytdlp_config"].get("postprocessors", [])
+            postprocessors += self.config.ytdlp_config.get("postprocessors", [])
 
-            ytdlp_opts.update(self.config["ytdlp_config"])
+            ytdlp_opts.update(self.config.ytdlp_config)
 
             ytdlp_opts["postprocessors"] = postprocessors
 
@@ -80,12 +75,12 @@ class Downloader:
 
         self.log.debug(f"Downloading {song['title']} to {output_path}")
 
-        format = self.config["format"]
+        format = self.config.format
         output_path = output_path.replace(f".{format}", "")
 
         ytdlp_opts = self.generate_ytdlp_opts(output_path)
 
-        with YoutubeDL(ytdlp_opts) as ytdlp:
+        with YoutubeDL(ytdlp_opts) as ytdlp: #type: ignore
             status = ytdlp.download([song["source"]["url"]])
             if status != 0:
                 self.log.error(f"Failed to download {song['title']}")
@@ -105,7 +100,7 @@ class Downloader:
             )
             return
 
-        cover_format = self.config["cover_format"]
+        cover_format = self.config.cover_format
         self.log.debug(
             f"Downloading cover for {utils.sourceable_str(sourceable)} in format {cover_format}"
         )
@@ -141,9 +136,9 @@ class Downloader:
             "skip_download": True,
         }
 
-        with YoutubeDL(ytdlp_opts) as ydl:
+        with YoutubeDL(ytdlp_opts) as ydl: #type: ignore
             info = ydl.extract_info(playlist_url, download=False)
-            if type(info) == dict and "entries" in info:
+            if "entries" in info:
                 entries = info["entries"]
                 videos = []
 
@@ -152,7 +147,7 @@ class Downloader:
                         videos.append(
                             Sourceable(
                                 id=entry["id"],
-                                title=entry["title"],
+                                title=str(entry["title"]),
                                 source=url.get_source(entry["id"]),
                             )
                         )

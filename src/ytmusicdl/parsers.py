@@ -68,19 +68,19 @@ class Parser:
         # Check if last_url ends with '=s' followed by digits (e.g., '=s196')
         if re.search(r"=s\d+$", last_cover_url):
             last_cover_url = re.sub(r"=s\d+$", "=s", last_cover_url)
-            return last_cover_url + str(self.config["cover_size"])
+            return last_cover_url + str(self.config.cover_size)
 
         # Check if last_url ends with '=w*-h*-*' (e.g., '=w60-h60-l90-rj')
         if re.search(r"=w\d+-h\d+-.*$", last_cover_url):
             last_cover_url = re.sub(r"=w\d+-h\d+-.*$", "=s", last_cover_url)
-            return last_cover_url + str(self.config["cover_size"])
+            return last_cover_url + str(self.config.cover_size)
 
         # Sort covers by width and return the largest one that fits the cover size
         all_covers = data.copy()
         all_covers.sort(key=lambda x: x["width"], reverse=True)
 
         for cover in all_covers:
-            if cover["width"] <= self.config["cover_size"]:
+            if cover["width"] <= self.config.cover_size:
                 return cover["url"]
 
         return all_covers[0]["url"]

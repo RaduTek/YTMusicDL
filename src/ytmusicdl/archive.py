@@ -26,14 +26,19 @@ class ArchivePlayList(TypedDict):
     downloaded: datetime
     updated: datetime
     songs: List[str]
-    songs_data: Optional[List[ArchiveSong]] = None
+
+
+class ArchivePlayListExtended(ArchivePlayList):
+    """Extended playlist metadata including song details."""
+
+    songs_data: List[ArchiveSong]
 
 
 class ArchiveData(TypedDict):
     """Top-level structure of the archive JSON file."""
 
-    songs: Dict[str, ArchiveSong] = {}
-    playlists: Dict[str, ArchivePlayList] = {}
+    songs: Dict[str, ArchiveSong]
+    playlists: Dict[str, ArchivePlayList]
 
 
 def _iso_now() -> str:
@@ -48,7 +53,7 @@ def _iso_parse(date_str: str) -> datetime:
 
 def playlist_to_archive(
     playlist: PlayList, songs_files: dict[str, str], config: Config
-) -> ArchivePlayList:
+) -> ArchivePlayListExtended:
     """Convert a PlayList object to an ArchivePlayList dictionary."""
 
     songs = songs_files.keys()
@@ -63,10 +68,10 @@ def playlist_to_archive(
     ]
 
     playlist_file = (
-        sanitize_value(playlist["title"], config) + "." + config["playlist_extension"]
+        sanitize_value(playlist["title"], config) + "." + config.playlist_extension
     )
 
-    return ArchivePlayList(
+    return ArchivePlayListExtended(
         title=playlist["title"],
         file=playlist_file,
         songs=songs,
@@ -201,9 +206,9 @@ class Archive:
         except KeyError:
             raise KeyError(f"Playlist '{playlist_id}' not found in archive.") from None
 
-    def get_playlist_with_songs(self, playlist_id: str) -> ArchivePlayList:
+    def get_playlist_with_songs(self, playlist_id: str) -> ArchivePlayListExtended:
         """Return playlist entry *including* expanded song metadata."""
         playlist = self.get_playlist(playlist_id)
         songs = [self.get_song(sid) for sid in playlist["songs"]]
-        out: ArchivePlayList = {**playlist, "songs_data": songs}
+        out: ArchivePlayListExtended = {**playlist, "songs_data": songs}
         return out

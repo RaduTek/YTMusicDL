@@ -1,10 +1,10 @@
 from pathlib import Path
 from typing import cast
-from ytmusicdl.archive import ArchivePlayList, ArchiveSong
+from ytmusicdl.archive import ArchivePlayListExtended, ArchiveSong
 
 
 def write_playlist_file(
-    base_path: Path, playlist: ArchivePlayList, unicode: bool = True
+    base_path: Path, playlist: ArchivePlayListExtended, unicode: bool = True
 ):
     """Write the playlist to a file in M3U format"""
 

@@ -1,6 +1,6 @@
 [project]
 name = "YTMusicDL"
-version = "2.0"
+version = "2.1"
 authors = [
   { name="RaduTek", email="me@radutek.uk" },
 ]
@@ -13,10 +13,9 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "yt-dlp>=2025.6.30",
-    "ytmusicapi>=1.10.3",
+    "yt-dlp>=2026.8.19",
+    "ytmusicapi>=1.12.3",
     "mutagen>=1.47.0",
-    "typeguard>=4.4.4",
     "pillow>=11.0.0",
 ]
 
