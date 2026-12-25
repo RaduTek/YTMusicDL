@@ -16,7 +16,6 @@ dependencies = [
     "yt-dlp>=2026.12.12",
     "ytmusicapi>=1.12.5",
     "mutagen>=1.48.1",
-    "typeguard>=4.7.0",
     "pillow>=13.0.0",
 ]
 

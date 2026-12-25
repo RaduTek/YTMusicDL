@@ -8,6 +8,7 @@ from mutagen.ogg import OggPage
 from mutagen.oggopus import OggOpus
 from PIL import Image
 
+from ytmusicdl import metadata
 from ytmusicdl.metadata import embed_metadata
 
 
@@ -35,7 +36,7 @@ def opus_file(tmp_path) -> str:
 
 @pytest.fixture
 def opus_config(config):
-    config["format"] = "opus"
+    config.format = "opus"
     return config
 
 
@@ -67,7 +68,7 @@ def test_opus_full_metadata(opus_file, opus_config):
 
     assert dict(OggOpus(opus_file)) == {
         "title": ["Song ă"],
-        "artist": ["A", "B"],
+        "artist": ["A & B"],
         "date": ["2021"],
         "tracknumber": ["2"],
         "album": ["Album"],
@@ -114,3 +115,59 @@ def test_opus_song_cover_takes_priority(opus_file, opus_config):
     }
     embed_metadata(opus_file, song, opus_config)
     assert read_picture(opus_file).data == song_cover
+
+
+@pytest.mark.parametrize(
+    "names, join, expected",
+    [
+        (["A"], True, ["A"]),
+        (["A", "B"], True, ["A & B"]),
+        (["A", "B", "C"], True, ["A, B & C"]),
+        (["A", "B", "C"], False, ["A", "B", "C"]),
+    ],
+)
+def test_opus_join_artists(opus_file, opus_config, names, join, expected):
+    opus_config.metadata_join_artists = join
+    artists = [{"name": name, "id": name} for name in names]
+    song = {
+        "title": "Song",
+        "artists": artists,
+        "album": {"title": "Album", "artists": artists},
+    }
+    embed_metadata(opus_file, song, opus_config)
+    assert OggOpus(opus_file)["artist"] == expected
+    assert OggOpus(opus_file)["albumartist"] == expected
+
+
+class FakeMP4(dict):
+    def save(self):
+        pass
+
+
+@pytest.fixture
+def m4a_tags(monkeypatch) -> FakeMP4:
+    """Stand-in for an M4A file, holding the tags written to it"""
+    tags = FakeMP4()
+    monkeypatch.setattr(metadata, "MP4", lambda file: tags)
+    return tags
+
+
+def test_m4a_joins_artists(m4a_tags, config):
+    artists = [{"name": "A", "id": "a"}, {"name": "B", "id": "b"}]
+    song = {
+        "title": "Song",
+        "artists": artists,
+        "index": 2,
+        "album": {"title": "Album", "artists": artists, "total": 12},
+    }
+    embed_metadata("song.m4a", song, config)
+    assert m4a_tags["\xa9ART"] == ["A & B"]
+    assert m4a_tags["aART"] == ["A & B"]
+    assert m4a_tags["trkn"] == [(2, 12)]
+
+
+# Regression: used to raise KeyError
+def test_m4a_album_total_without_track_number(m4a_tags, config):
+    song = {"title": "Song", "album": {"title": "Album", "total": 12}}
+    embed_metadata("song.m4a", song, config)
+    assert "trkn" not in m4a_tags

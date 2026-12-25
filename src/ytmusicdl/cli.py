@@ -2,16 +2,8 @@ import argparse
 import sys
 import json
 from pathlib import Path
-from typing import cast
 from ytmusicdl import YTMusicDL
-from ytmusicdl.config import (
-    Config,
-    default_config,
-    validate_config,
-    import_config,
-    different_to_default,
-    update_config,
-)
+from ytmusicdl.config import Config
 from ytmusicdl.types import audio_formats, audio_qualities, cover_formats
 
 
@@ -49,11 +41,13 @@ class CustomArgumentParser(argparse.ArgumentParser):
 
 
 def main():
-    config = default_config()
+    config = Config()
 
     parser = CustomArgumentParser(
         prog="ytmusicdl",
         description="Download music from YouTube Music using YTMusicDL.",
+        # Leave out options that were not given, so they don't override config files
+        argument_default=argparse.SUPPRESS,
     )
     parser.add_argument(
         "urls", metavar="URL", type=str, nargs="*", help="List of URL(s) to download"
@@ -62,7 +56,6 @@ def main():
         "-b",
         "--base-path",
         type=str,
-        default=config["base_path"],
         metavar="PATH",
         help="Base path for downloads (default: current directory)",
     )
@@ -70,23 +63,20 @@ def main():
         "-f",
         "--format",
         type=str.lower,
-        default=config["format"],
         choices=audio_formats,
-        help=f"Audio output format (default: {config['format']})",
+        help=f"Audio output format (default: {config.format})",
     )
     parser.add_argument(
         "-q",
         "--quality",
         type=str.lower,
-        default=config["quality"],
         choices=audio_qualities,
-        help=f"Audio quality (default: {config["quality"]})",
+        help=f"Audio quality (default: {config.quality})",
     )
     parser.add_argument(
         "-o",
         "--output-template",
         type=str,
-        default=config["output_template"],
         help="Output file path template (see documentation for format)",
     )
     parser.add_argument(
@@ -94,83 +84,77 @@ def main():
         "--archive",
         type=str,
         dest="archive_file",
-        default=config["archive_file"],
         metavar="FILE",
         help="Path to the archive file to keep track of downloaded items",
     )
     parser.add_argument(
         "--cover-format",
         type=str.lower,
-        default=config["cover_format"],
         choices=cover_formats,
-        help=f"Cover image format (default: {config['cover_format']})",
+        help=f"Cover image format (default: {config.cover_format})",
+    )
+    parser.add_argument(
+        "--join-artists",
+        action=argparse.BooleanOptionalAction,
+        dest="metadata_join_artists",
+        help="Join multiple artists into a single metadata value, for players that only support one (default: enabled)",
     )
     parser.add_argument(
         "--cover-size",
         type=int,
-        default=config["cover_size"],
         metavar="SIZE",
-        help=f"Size of the cover image in pixels (default: {config['cover_size']})",
+        help=f"Size of the cover image in pixels (default: {config.cover_size})",
     )
     parser.add_argument(
         "--auth-file",
         type=str,
-        default=config["auth_file"],
         help="Path to the authentication file (refer to ytmusicapi documentation for generating this file)",
     )
     parser.add_argument(
         "--cookies",
         type=str,
         dest="cookies_file",
-        default=config["cookies_file"],
         metavar="FILE",
         help="Path to the cookies file (used for yt-dlp audio download - check yt-dlp documentation for more info)",
     )
     parser.add_argument(
         "--cookies-from-browser",
         type=str,
-        default=config["cookies_from_browser"],
         metavar="BROWSER",
         help="Browser to extract cookies from (used for yt-dlp audio download - check yt-dlp documentation for more info)",
     )
     parser.add_argument(
         "--skip-download",
         action="store_true",
-        default=config["skip_download"],
         help="Skip the actual download, useful for testing or when you only want to generate metadata",
     )
     parser.add_argument(
         "--overwrite-existing",
         action="store_false",
         dest="skip_existing",
-        default=config["skip_existing"],
         help="Overwrite existing files if they already exist",
     )
     parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
-        default=config["verbose"],
         help="Enable verbose output",
     )
     parser.add_argument(
         "--log",
         type=str,
         dest="log",
-        default=config["log"],
         metavar="FILE",
         help="Path to the log file",
     )
     parser.add_argument(
         "--log-verbose",
         action="store_true",
-        default=config["log_verbose"],
         help="Enable verbose output in the log file",
     )
     parser.add_argument(
         "--hide-archive-message",
         action="store_true",
-        default=config["hide_archive_message"],
         help="Hide the 'already exists in archive' message when using the archive file",
     )
     parser.add_argument(
@@ -180,36 +164,33 @@ def main():
     )
 
     # Parse command line arguments
-    args = cast(Config, parser.parse_args().__dict__)
+    args = vars(parser.parse_args())
 
     # Load config from global file
     try:
         global_config_path = Path("~/.config/ytmusicdl.json").expanduser()
         if global_config_path.exists():
-            import_config(global_config_path, config)
+            config.update_from_file(global_config_path)
     except Exception as e:
         _print_error(f"Error loading global config:\n{e}")
-        return
 
     # Load config from current working path
     try:
-        config_path = Path(args["base_path"]) / "ytmusicdl.json"
+        config_path = Path(args.get("base_path", Config.base_path)) / "ytmusicdl.json"
         if config_path.exists():
-            import_config(config_path, config)
+            config.update_from_file(config_path)
     except Exception as e:
         _print_error(f"Error loading local config:\n{e}")
-        return
 
-    # Load config from arguments
-    # Override with changes from default config
-    update_config(config, different_to_default(args))
+    # Override with the options given on the command line
+    config.update(**args)
 
-    if args["print_config"]:
-        print(json.dumps(config, indent=4, ensure_ascii=False))
+    if config.print_config:
+        print(json.dumps(config.as_dict(), indent=4, ensure_ascii=False))
         return
 
     try:
-        validate_config(config)
+        config.validate()
     except ValueError as e:
         _print_error(f"Configuration error: {e}")
 
@@ -219,7 +200,7 @@ def main():
         _print_error(f"Error initializing YTMusicDL: {e}")
 
     try:
-        ytmusicdl.download_many(config["urls"])
+        ytmusicdl.download_many(config.urls)
     except Exception as e:
         ytmusicdl.log.error("Error during download: %s", e)
         sys.exit(1)

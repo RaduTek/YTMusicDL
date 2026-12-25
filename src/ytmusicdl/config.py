@@ -1,188 +1,166 @@
 import json
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
-from typeguard import check_type, TypeCheckError
+from types import NoneType, UnionType
+from typing import Any, Literal, get_args, get_origin
 from ytmusicdl.types import AudioFormat, AudioQuality, CoverFormat
-from typing import Literal, TypedDict, NotRequired
 
 
-class Config(TypedDict, total=False):
+def _matches_type(value: Any, expected: Any) -> bool:
+    """Check a value against the kinds of types used by the Config fields"""
+    origin = get_origin(expected)
+
+    if origin is Literal:
+        return value in get_args(expected)
+    if origin is UnionType:
+        return any(_matches_type(value, arg) for arg in get_args(expected))
+    if origin is list:
+        [item_type] = get_args(expected)
+        return isinstance(value, list) and all(
+            _matches_type(item, item_type) for item in value
+        )
+    if expected is int:
+        # bool is a subclass of int
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    return isinstance(value, expected)
+
+
+def _type_name(expected: Any) -> str:
+    """Return a readable name for a Config field type"""
+    if get_origin(expected) is Literal:
+        return "one of " + ", ".join(repr(arg) for arg in get_args(expected))
+    if get_origin(expected) is UnionType:
+        return " or ".join(_type_name(arg) for arg in get_args(expected))
+    if expected is NoneType:
+        return "null"
+    return expected.__name__ if isinstance(expected, type) else str(expected)
+
+
+@dataclass
+class Config:
     """Configuration settings for YTMusicDL."""
 
-    urls: NotRequired[list[str]]
+    urls: list[str] = field(default_factory=list)
 
-    base_path: str
-    format: AudioFormat
-    quality: AudioQuality
+    base_path: str = "."
+    format: AudioFormat = "m4a"
+    quality: AudioQuality = "medium"
 
-    auth_file: str | None
-    cookies_file: str | None
-    cookies_from_browser: str | None
-    archive_file: str | None
-    use_auth_for_album_data: bool
+    auth_file: str | None = None
+    cookies_file: str | None = None
+    cookies_from_browser: str | None = None
+    archive_file: str | None = None
+    use_auth_for_album_data: bool = True
 
-    output_template: str
-    cover_format: CoverFormat
-    cover_size: int
-    write_cover: bool
-    write_lyrics: bool
-    write_playlist_file: bool
-    no_lyrics: bool
-    skip_existing: bool
-    skip_download: bool
-    download_limit: int
-    playlist_limit: int
-    verbose: bool
-    emojis: bool
-    log: str | None
-    log_verbose: bool
-    failed_download_threshold: int
-    cooldown_duration: int
+    output_template: str = "preset:default"
+    cover_format: CoverFormat = "jpg"
+    cover_size: int = 500
+    # Many players only support a single artist value
+    metadata_join_artists: bool = True
+    write_cover: bool = False
+    write_lyrics: bool = False
+    write_playlist_file: bool = True
+    no_lyrics: bool = False
+    skip_existing: bool = True
+    skip_download: bool = False
+    download_limit: int = 0
+    playlist_limit: int = 5000
+    verbose: bool = False
+    emojis: bool = True
+    log: str | None = None
+    log_verbose: bool = True
+    failed_download_threshold: int = 0
+    cooldown_duration: int = 0
 
-    song_full_metadata: bool
+    song_full_metadata: bool = True
 
-    album_song_instead_of_video: bool
-    artist_separator: str
-    filename_separator: str
-    filename_sanitize_placeholder: str
+    album_song_instead_of_video: bool = True
+    artist_separator: str = "; "
+    filename_separator: str = ", "
+    filename_sanitize_placeholder: str = "_"
 
-    library_limit: int
-    library_order: str
-    library_songs_limit: int
+    library_limit: int = 250
+    library_order: str = "recently_added"
+    library_songs_limit: int = 5000
 
-    supress_ytdlp_output: bool
-    hide_archive_message: bool
-    date_format: str
-    time_format: str
-    datetime_format: str
-    unknown_placeholder: str
-    playlist_extension: Literal["m3u", "m3u8"]
+    supress_ytdlp_output: bool = True
+    hide_archive_message: bool = False
+    date_format: str = "%d-%m-%Y"
+    time_format: str = "%H-%M-%S"
+    datetime_format: str = "%d-%m-%Y %H-%M-%S"
+    unknown_placeholder: str = "Unknown"
+    playlist_extension: Literal["m3u", "m3u8"] = "m3u"
 
-    print_config: NotRequired[bool]
-    ytdlp_config: NotRequired[dict]
+    print_config: bool = False
+    ytdlp_config: dict = field(default_factory=dict)
 
+    def as_dict(self) -> dict[str, Any]:
+        """Return the configuration as a dictionary."""
+        return asdict(self)
 
-def default_config() -> Config:
-    """Return a dictionary with default configuration settings."""
+    def update(self, **options) -> None:
+        """Update options with new values. URLs are added to the existing ones."""
+        unknown = options.keys() - {f.name for f in fields(self)}
+        if unknown:
+            raise ValueError(
+                f"Unknown configuration options: {', '.join(sorted(unknown))}"
+            )
 
-    return {
-        "base_path": ".",
-        "format": "m4a",
-        "quality": "medium",
-        "auth_file": None,
-        "cookies_file": None,
-        "cookies_from_browser": None,
-        "archive_file": None,
-        "use_auth_for_album_data": True,
-        "output_template": "preset:default",
-        "cover_format": "jpg",
-        "cover_size": 500,
-        "write_cover": False,
-        "write_lyrics": False,
-        "write_playlist_file": True,
-        "no_lyrics": False,
-        "skip_existing": True,
-        "skip_download": False,
-        "download_limit": 0,
-        "playlist_limit": 5000,
-        "emojis": True,
-        "verbose": False,
-        "log": None,
-        "log_verbose": True,
-        "failed_download_threshold": 0,
-        "cooldown_duration": 0,
-        "song_full_metadata": True,
-        "album_song_instead_of_video": True,
-        "artist_separator": "; ",
-        "filename_separator": ", ",
-        "filename_sanitize_placeholder": "_",
-        "library_limit": 250,
-        "library_order": "recently_added",
-        "library_songs_limit": 5000,
-        "supress_ytdlp_output": True,
-        "hide_archive_message": False,
-        "date_format": "%d-%m-%Y",
-        "time_format": "%H-%M-%S",
-        "datetime_format": "%d-%m-%Y %H-%M-%S",
-        "unknown_placeholder": "Unknown",
-        "playlist_extension": "m3u",
-    }
+        for key, value in options.items():
+            if key == "urls" and isinstance(value, list):
+                value = self.urls + value
+            setattr(self, key, value)
 
+    def update_from_file(self, config_file: str | Path) -> None:
+        """Update options from a JSON file. Nothing is changed if the file is invalid."""
+        config_file = Path(config_file)
 
-def different_to_default(config: Config) -> dict[str, any]:
-    """Return a dictionary with configuration options that differ from the default."""
+        if not config_file.exists():
+            raise FileNotFoundError(f"Configuration file {config_file} does not exist.")
 
-    defaults = default_config()
-    return {
-        k: v
-        for k, v in config.items()
-        if k not in defaults or (k in defaults and v != defaults[k])
-    }
+        with open(config_file, "r", encoding="utf-8") as f:
+            try:
+                options = json.load(f)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"Invalid JSON format in {config_file}:\n{e}")
 
+        if not isinstance(options, dict):
+            raise ValueError(f"{config_file} must contain a JSON object.")
 
-def import_config(config_file: str | Path, config: Config = None) -> Config:
-    """Import configuration from a JSON file and update the given configuration object."""
-
-    config_file = Path(config_file)
-
-    if not config_file.exists():
-        raise FileNotFoundError(f"Configuration file {config_file} does not exist.")
-
-    with open(config_file, "r", encoding="utf-8") as f:
         try:
-            imported_config = json.load(f)
-        except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid JSON format in {config_file}:\n{e}")
+            updated = replace(self)
+            updated.update(**options)
+            updated.validate()
+        except ValueError as e:
+            raise ValueError(f"Invalid configuration options in {config_file}:\n{e}")
 
-    try:
-        validate_config(imported_config)
-    except ValueError as e:
-        raise ValueError(f"Invalid configuration options in {config_file}:\n{e}")
+        self.update(**options)
 
-    config = config or default_config()
+    def validate(self) -> None:
+        """Validate the configuration settings."""
 
-    return update_config(config, imported_config)
+        for f in fields(self):
+            value = getattr(self, f.name)
+            if not _matches_type(value, f.type):
+                raise ValueError(
+                    f"Invalid value for '{f.name}': {value!r}, expected {_type_name(f.type)}."
+                )
 
+        if self.archive_file and not self.archive_file.endswith(".json"):
+            raise ValueError("Archive file must be a JSON file.")
 
-def update_config(config: Config, update: Config) -> Config:
-    """Update an existing configuration with a new configuration"""
+        if self.auth_file and not self.auth_file.endswith(".json"):
+            raise ValueError("Auth file must be a JSON file.")
 
-    existing_urls = config.get("urls", [])
-    new_urls = update.get("urls", [])
-
-    urls = existing_urls + new_urls
-
-    config.update(update)
-    config["urls"] = urls
-
-    return config
-
-
-def validate_config(config: Config) -> None:
-    """Validate the configuration settings."""
-
-    try:
-        check_type(config, Config)
-    except TypeCheckError as e:
-        raise ValueError(e)
-
-    defaults = default_config()
-    defaults.update(config)
-    config = defaults
-
-    if config["archive_file"] and not config["archive_file"].endswith(".json"):
-        raise ValueError("Archive file must be a JSON file.")
-
-    if config["auth_file"] and not config["auth_file"].endswith(".json"):
-        raise ValueError("Auth file must be a JSON file.")
-
-    if config["quality"] == "high" and not (
-        config["cookies_file"] or config["cookies_from_browser"]
-    ):
-        raise ValueError(
-            """High quality formats require authentication for yt-dlp. \
+        if self.quality == "high" and not (
+            self.cookies_file or self.cookies_from_browser
+        ):
+            raise ValueError(
+                """High quality formats require authentication for yt-dlp. \
 Use --cookies-file or --cookies-from-browser options. \
 Refer to yt-dlp documentation for more info."""
-        )
+            )
 
-    if config["cover_size"] < 50:
-        raise ValueError("Cover size must be a positive integer >= 50.")
+        if self.cover_size < 50:
+            raise ValueError("Cover size must be a positive integer >= 50.")

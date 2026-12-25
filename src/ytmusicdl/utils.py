@@ -9,7 +9,7 @@ def sourceable_str(sourceable: Sourceable) -> str:
 
 def song_str(song: Song, config: Config) -> str:
     """Return a string representation of a song"""
-    sep = config["artist_separator"]
+    sep = config.artist_separator
     return f"{song["title"]} - {sep.join(artist["name"] for artist in song["artists"])}"
 
 

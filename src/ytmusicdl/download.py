@@ -36,12 +36,10 @@ class Downloader:
 
         output_path = output_path.replace("{ext}", "%(ext)s")
 
-        silent = self.config.get("supress_ytdlp_output", True) and not self.config.get(
-            "verbose", False
-        )
+        silent = self.config.supress_ytdlp_output and not self.config.verbose
 
         ytdlp_opts = {
-            "format": ytdlp_format_map[self.config["format"]][self.config["quality"]],
+            "format": ytdlp_format_map[self.config.format][self.config.quality],
             "extractaudio": True,
             "quiet": silent,
             "no_warnings": silent,
@@ -50,24 +48,24 @@ class Downloader:
             "postprocessors": [
                 {
                     "key": "FFmpegExtractAudio",
-                    "preferredcodec": self.config["format"],
+                    "preferredcodec": self.config.format,
                 }
             ],
         }
 
-        if self.config["cookies_from_browser"] is not None:
-            ytdlp_opts["cookiesfrombrowser"] = (self.config["cookies_from_browser"],)
+        if self.config.cookies_from_browser is not None:
+            ytdlp_opts["cookiesfrombrowser"] = (self.config.cookies_from_browser,)
 
-        if self.config["cookies_file"] is not None:
-            ytdlp_opts["cookiefile"] = self.config["cookies_file"]
+        if self.config.cookies_file is not None:
+            ytdlp_opts["cookiefile"] = self.config.cookies_file
 
-        if self.config.get("ytdlp_config", None) is not None:
+        if self.config.ytdlp_config:
             # Load additional yt-dlp options from config
             # Merge with existing postprocessors if any
             postprocessors = ytdlp_opts.get("postprocessors", [])
-            postprocessors += self.config["ytdlp_config"].get("postprocessors", [])
+            postprocessors += self.config.ytdlp_config.get("postprocessors", [])
 
-            ytdlp_opts.update(self.config["ytdlp_config"])
+            ytdlp_opts.update(self.config.ytdlp_config)
 
             ytdlp_opts["postprocessors"] = postprocessors
 
@@ -80,7 +78,7 @@ class Downloader:
 
         self.log.debug(f"Downloading {song['title']} to {output_path}")
 
-        format = self.config["format"]
+        format = self.config.format
         output_path = output_path.replace(f".{format}", "")
 
         ytdlp_opts = self.generate_ytdlp_opts(output_path)
@@ -105,7 +103,7 @@ class Downloader:
             )
             return
 
-        cover_format = self.config["cover_format"]
+        cover_format = self.config.cover_format
         self.log.debug(
             f"Downloading cover for {utils.sourceable_str(sourceable)} in format {cover_format}"
         )

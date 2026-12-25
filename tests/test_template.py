@@ -116,16 +116,16 @@ def test_sanitize_value_replaces_invalid_characters(config):
 
 def test_fill_presets_resolves_default(config):
     fill_presets(config)
-    assert config["output_template"] == presets["output_template"]["default"]
+    assert config.output_template == presets["output_template"]["default"]
 
 
 def test_fill_presets_leaves_custom_template(config):
-    config["output_template"] = "{song_title}.{ext}"
+    config.output_template = "{song_title}.{ext}"
     fill_presets(config)
-    assert config["output_template"] == "{song_title}.{ext}"
+    assert config.output_template == "{song_title}.{ext}"
 
 
 def test_fill_presets_rejects_unknown(config):
-    config["output_template"] = "preset:nope"
+    config.output_template = "preset:nope"
     with pytest.raises(ValueError, match="Unknown preset key"):
         fill_presets(config)

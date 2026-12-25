@@ -1,9 +1,9 @@
 import pytest
 
-from ytmusicdl.config import Config, default_config
+from ytmusicdl.config import Config
 
 
 @pytest.fixture
 def config() -> Config:
     """Fresh default configuration for each test"""
-    return default_config()
+    return Config()

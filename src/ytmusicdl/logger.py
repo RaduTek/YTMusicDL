@@ -98,13 +98,13 @@ def init_logger(config: Config) -> CustomLogger:
     log = cast(CustomLogger, logging.getLogger("YTMusicDL"))
     log.propagate = False
     log.setLevel(
-        logging.DEBUG if config["log_verbose"] or config["verbose"] else logging.INFO
+        logging.DEBUG if config.log_verbose or config.verbose else logging.INFO
     )
 
     # Configure logger to show info messages on stdout
     console_handler = CustomStreamHandler()
-    console_handler.setLevel(logging.DEBUG if config["verbose"] else logging.INFO)
-    if config["emojis"]:
+    console_handler.setLevel(logging.DEBUG if config.verbose else logging.INFO)
+    if config.emojis:
         console_formatter = EmojiFormatter("%(message)s")
     else:
         console_formatter = logging.Formatter("%(levelname)s: %(message)s")
@@ -118,9 +118,9 @@ def init_logger(config: Config) -> CustomLogger:
     log.counting_handler = counting_handler
 
     # Setup logging to file
-    if type(config["log"]) is str:
-        log_file = Path(config["base_path"]) / config["log"]
-        log_level = logging.DEBUG if config["log_verbose"] else logging.INFO
+    if type(config.log) is str:
+        log_file = Path(config.base_path) / config.log
+        log_level = logging.DEBUG if config.log_verbose else logging.INFO
 
         log_file.parent.mkdir(parents=True, exist_ok=True)
         log_file_handler = logging.FileHandler(log_file)
