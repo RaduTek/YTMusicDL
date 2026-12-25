@@ -35,7 +35,8 @@ def song() -> Song:
     [
         "{song_title}.{ext}",
         "{album_title} [{album_id}] - {song_title}.{ext}",
-        "{unknown|song_title} - {bar|}.{ext}",
+        "{album_artist|song_artist|}.{ext}",
+        "{playlist_author} {date_time}.{ext}",
         "{song_index|+ - }{song_title}.{ext}",
         *presets["output_template"].values(),
     ],
@@ -53,6 +54,10 @@ def test_check_template_accepts_valid(template):
         ("{{song_title}}.{ext}", "Nested braces"),
         ("}song_title{.{ext}", "not properly closed"),
         ("{}.{ext}", "Empty braces"),
+        ("{song_titel}.{ext}", "Unknown key 'song_titel'. Did you mean 'song_title'"),
+        ("{song_title|foo}.{ext}", "Unknown key 'foo'"),
+        ("{|}.{ext}", "No key specified"),
+        ("{+ - }.{ext}", "No key specified"),
     ],
 )
 def test_check_template_rejects_invalid(template, error):

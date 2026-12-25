@@ -8,7 +8,7 @@ from ytmusicapi import YTMusic
 from ytmusicdl.download import Downloader
 from ytmusicdl.parsers import Parser
 from ytmusicdl.presets import fill_presets
-from ytmusicdl.template import parse_template, sanitize_value
+from ytmusicdl.template import check_template, parse_template, sanitize_value
 import ytmusicdl.url as url
 import ytmusicdl.utils as utils
 from ytmusicdl.logger import init_logger, CustomLogger, print_stats, print_versions
@@ -52,6 +52,13 @@ class YTMusicDL:
 
         # Replace preset placeholders
         fill_presets(self.config)
+
+        try:
+            check_template(self.config.output_template)
+        except ValueError as e:
+            raise ValueError(
+                f"Invalid output template '{self.config.output_template}': {e}"
+            ) from None
 
         # Spawn a ytmusicapi object
         self.ytmusic = YTMusic()

@@ -1,7 +1,35 @@
 import re
+from difflib import get_close_matches
 from datetime import datetime
 from ytmusicdl.types import *
 from ytmusicdl.config import Config
+
+# Keys that can be used in templates, not all are available for every song
+TEMPLATE_KEYS = {
+    "ext",
+    *("date", "time", "date_time", "datetime"),
+    *(
+        f"song_{key}"
+        for key in (
+            *("id", "title", "artist", "artists", "duration", "year", "type"),
+            *("index", "playlist_index"),
+        )
+    ),
+    *(
+        f"album_{key}"
+        for key in (
+            *("id", "title", "artist", "artists", "duration", "year", "type"),
+            *("total", "playlist_id"),
+        )
+    ),
+    *(
+        f"playlist_{key}"
+        for key in (
+            *("id", "title", "author", "authors", "duration", "total"),
+            "visibility",
+        )
+    ),
+}
 
 
 def sanitize_value(value: str, config: Config) -> str:
@@ -60,6 +88,21 @@ def get_template_key(key: str, song: Song, config: Config) -> str:
     raise KeyError(f"Unknown template key: '{key}'")
 
 
+def check_template_keys(expr: str):
+    """Check if the expression between a pair of braces only uses known keys"""
+    # Text after '+' is an optional separator, empty keys supress the placeholder
+    keys = [key for key in expr.split("+")[0].split("|") if key]
+
+    if not keys:
+        raise ValueError(f"No key specified in '{{{expr}}}'.")
+
+    for key in keys:
+        if key not in TEMPLATE_KEYS:
+            matches = get_close_matches(key, TEMPLATE_KEYS, n=1)
+            hint = f" Did you mean '{matches[0]}'?" if matches else ""
+            raise ValueError(f"Unknown key '{key}'.{hint}")
+
+
 def check_template(template: str):
     """Check if the output template string is correct."""
     if not template.endswith(".{ext}"):
@@ -86,6 +129,8 @@ def check_template(template: str):
             keys = template[open_pos + 1 : close_pos]
             if "{" in keys:
                 raise ValueError("Nested braces are not allowed.")
+
+            check_template_keys(keys)
 
             i = close_pos
         i += 1
