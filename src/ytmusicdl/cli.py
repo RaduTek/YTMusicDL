@@ -253,9 +253,12 @@ def main():
         if not args.get("urls"):
             # No URLs given, get everything defined in the config files
             urls = urls + [download["url"] for download in config.downloads]
-        ytmusicdl.download_many(list(dict.fromkeys(urls)))
+        success = ytmusicdl.download_many(list(dict.fromkeys(urls)))
     except Exception as e:
         ytmusicdl.log.error("Error during download: %s", e)
+        sys.exit(1)
+
+    if not success:
         sys.exit(1)
 
 

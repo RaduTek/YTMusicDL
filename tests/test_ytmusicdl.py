@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
 
 from ytmusicdl import ytmusicdl
 from ytmusicdl.config import Config
@@ -466,3 +467,71 @@ def test_download_limit_keeps_playlist_without_archive(limited_client, tmp_path)
     limited_client(download_limit=1).download_many(["PLa"])
     assert (tmp_path / "a.m4a").exists() and not (tmp_path / "b.m4a").exists()
     assert (tmp_path / "PLa.m3u").read_text() == "existing"
+
+
+@pytest.fixture
+def delays(monkeypatch) -> list[int]:
+    delays = []
+    monkeypatch.setattr(ytmusicdl.time, "sleep", delays.append)
+    return delays
+
+
+def test_failed_requests_are_retried(delays):
+    results = [KeyError("contents"), {"title": "Album"}]
+
+    def get_album(id):
+        result = results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    ytmdl = ytmusicdl.YTMusicDL(Config())
+    assert ytmdl._request(get_album, "MPRE") == {"title": "Album"}
+    assert delays == [1]
+
+
+@pytest.mark.parametrize(
+    "error, expected, retries",
+    [
+        (KeyError("x" * 5000), "didn't return the expected data", 2),
+        (YTMusicServerError("No content"), "No content", 2),
+        (YTMusicUserError("Invalid"), "Invalid", 0),
+    ],
+)
+def test_request_errors(delays, error, expected, retries):
+    def fail():
+        raise error
+
+    with pytest.raises(Exception, match=expected) as e:
+        ytmusicdl.YTMusicDL(Config())._request(fail)
+    assert len(str(e.value)) < 300
+    assert len(delays) == retries
+
+
+def test_download_many_returns_success(limited_client, monkeypatch, capsys):
+    ytmdl = limited_client()
+    assert ytmdl.download_many(["PLa"]) is True
+
+    def fail(*args):
+        raise RuntimeError("fail")
+
+    ytmdl = limited_client()
+    monkeypatch.setattr(ytmusicdl.Downloader, "download_audio", fail)
+    assert ytmdl.download_many(["PLb"]) is False
+    output = capsys.readouterr().err
+    assert "Finished playlist: 'PLb' (PLb), but 1 failed." in output
+
+
+def test_unavailable_songs_are_skipped(limited_client, monkeypatch, tmp_path):
+    ytmdl = limited_client()
+    get_playlist_info = ytmdl.get_playlist_info
+
+    def with_unavailable(source):
+        playlist = get_playlist_info(source)
+        song = {"id": "unknown_1", "title": "Gone", "type": "unavailable"}
+        playlist["songs"] = {"unknown_1": song, **playlist["songs"]}
+        return playlist
+
+    monkeypatch.setattr(ytmdl, "get_playlist_info", with_unavailable)
+    assert ytmdl.download_many(["PLb"]) is True
+    assert [file.name for file in tmp_path.glob("*.m4a")] == ["d.m4a"]

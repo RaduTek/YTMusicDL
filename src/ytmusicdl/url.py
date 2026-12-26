@@ -56,6 +56,12 @@ def parse_id(id: str) -> Source:
     return source
 
 
+def _get_parameter(query: dict[str, list[str]], name: str) -> str:
+    if name not in query:
+        raise ValueError(f"Missing '{name}' parameter in URL.")
+    return query[name][0]
+
+
 def parse_url(url: str) -> Source:
     """Parse a source URL"""
     source = Source(url=url)
@@ -73,10 +79,10 @@ def parse_url(url: str) -> Source:
     else:
         match path[1]:
             case "watch":
-                source["id"] = query["v"][0]
+                source["id"] = _get_parameter(query, "v")
                 source["type"] = "watch"
             case "playlist":
-                source["id"] = query["list"][0]
+                source["id"] = _get_parameter(query, "list")
                 source["type"] = "playlist"
                 source["subtype"] = parse_id_type(source["id"])
                 if source["subtype"] == "playlist":

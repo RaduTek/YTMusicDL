@@ -35,10 +35,7 @@ def _parse_download(entry: dict, config: Config) -> Download:
     if not isinstance(entry_url, str) or not entry_url:
         raise ValueError("Missing 'url'.")
 
-    try:
-        source = url.get_source(entry_url)
-    except KeyError as e:
-        raise ValueError(f"Missing {e} parameter in URL.") from None
+    source = url.get_source(entry_url)
 
     name = options.pop("name", None)
     if name is not None:

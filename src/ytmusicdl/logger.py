@@ -158,8 +158,8 @@ def print_stats(success_count: int, print_success: bool = True):
         else "Nothing was downloaded "
     )
     message += "with " if error_count > 0 or warning_count > 0 else ""
-    message += f"{error_count} errors " if error_count > 0 else ""
-    message += f"{warning_count} warnings " if warning_count > 0 else ""
+    message += f"{error_count} error{'s' if error_count != 1 else ''} " if error_count > 0 else ""
+    message += f"{warning_count} warning{'s' if warning_count != 1 else ''} " if warning_count > 0 else ""
     message = message.strip() + "."
 
     if error_count > 0:

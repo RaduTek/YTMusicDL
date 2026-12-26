@@ -63,6 +63,8 @@ def test_parse_url_album_playlist_has_subtype():
         ("https://example.com/watch?v=abc", "Not a YouTube URL"),
         (BASE + "explore", "Invalid YouTube Music URL"),
         (BASE + "channel", "Invalid YouTube Music URL"),
+        (BASE + "watch", "Missing 'v' parameter"),
+        (BASE + "playlist?v=x", "Missing 'list' parameter"),
         (BASE + "channel/abc", "Invalid YouTube Music URL"),
         (BASE, "Invalid YouTube Music URL"),
     ],

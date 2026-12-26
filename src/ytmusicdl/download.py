@@ -1,4 +1,5 @@
 from io import BytesIO
+from pathlib import Path
 from typing import Any, cast
 
 import requests
@@ -34,8 +35,6 @@ class Downloader:
 
     def generate_ytdlp_opts(self, output_path: str) -> dict:
         """Generate options for youtube-dl"""
-
-        output_path = output_path.replace("{ext}", "%(ext)s")
 
         silent = self.config.supress_ytdlp_output and not self.config.verbose
 
@@ -80,17 +79,22 @@ class Downloader:
         self.log.debug(f"Downloading {song['title']} to {output_path}")
 
         format = self.config.format
-        output_path = output_path.replace(f".{format}", "")
+        # The path is given without an extension, so that yt-dlp always converts the
+        # container. Otherwise M4A files would be marked as MP4 instead. The '.temp' is
+        # needed for names that already end with something like an extension.
+        temp_path = output_path.removesuffix(f".{format}") + ".temp"
 
-        ytdlp_opts = self.generate_ytdlp_opts(output_path)
+        # Sequences that start with '%' would be replaced
+        ytdlp_opts = self.generate_ytdlp_opts(temp_path.replace("%", "%%"))
 
         with YoutubeDL(cast(Any, ytdlp_opts)) as ytdlp:
             status = ytdlp.download([song["source"]["url"]])
             if status != 0:
                 self.log.error(f"Failed to download {song['title']}")
                 raise Exception(f"Failed to download {song['title']}")
-            else:
-                self.log.debug(f"Downloaded {song['title']}")
+
+        Path(f"{temp_path}.{format}").replace(output_path)
+        self.log.debug(f"Downloaded {song['title']}")
 
     def download_cover(self, sourceable: Sourceable):
         """Download cover for a sourceable object"""

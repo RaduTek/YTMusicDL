@@ -2,12 +2,14 @@ import copy
 import random
 import time
 import traceback
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from ytmusicapi import YTMusic
+from ytmusicapi.exceptions import YTMusicUserError
 
 import ytmusicdl.url as url
 import ytmusicdl.utils as utils
@@ -43,6 +45,14 @@ from ytmusicdl.types import (
 
 class DownloadLimitReached(Exception):
     """Raised instead of downloading a song when the download limit is reached"""
+
+
+class UnexpectedResponse(Exception):
+    """Raised when a response from YouTube Music doesn't have the expected data"""
+
+
+# Seconds to wait before each retry of a failed request to YouTube Music
+RETRY_DELAYS = (1, 3)
 
 
 class YTMusicDL:
@@ -131,6 +141,32 @@ class YTMusicDL:
         finally:
             self.config, self.parser, self.downloader, self.album_data_cache = previous
 
+    def _request(self, method: Callable[..., Any], *args, **kwargs) -> Any:
+        """Call a ytmusicapi method, and retry if it fails, as YouTube Music sometimes
+        returns errors or incomplete responses for things that exist"""
+        for delay in (*RETRY_DELAYS, None):
+            try:
+                return method(*args, **kwargs)
+            except YTMusicUserError:
+                raise
+            except Exception as e:
+                # Errors about missing keys contain the whole response
+                message = str(e)
+                if len(message) > 300:
+                    message = message[:300] + "..."
+                self.log.debug(f"Request failed: {type(e).__name__}: {message}")
+
+                if delay is None:
+                    if isinstance(e, (LookupError, TypeError, AttributeError)):
+                        raise UnexpectedResponse(
+                            "YouTube Music didn't return the expected data. "
+                            "It may be private, deleted or temporarily unavailable."
+                        ) from None
+                    raise
+
+                self.log.debug(f"Trying again in {delay} seconds...")
+                time.sleep(delay)
+
     def _cooldown(self, ratio: int = 1):
         """Cooldown function to prevent hitting API limits"""
         if self.config.cooldown_duration > 0:
@@ -152,7 +188,7 @@ class YTMusicDL:
 
         # Search for the song on YouTube Music
         # Filter for audio only tracks
-        self.last_raw_data = results = self.ytmusic.search(
+        self.last_raw_data = results = self._request(self.ytmusic.search,
             f"{song["title"]} {artist}", filter="songs", ignore_spelling=True
         )
 
@@ -185,7 +221,7 @@ class YTMusicDL:
 
     def get_album_id_from_playlist(self, playlist_id: str):
         """Get the album browseId from a playlist browseId"""
-        return self.ytmusic.get_album_browse_id(playlist_id)
+        return self._request(self.ytmusic.get_album_browse_id, playlist_id)
 
     def __get_album_audio_counterparts(self, album: AlbumList):
         """Find audio counterparts for each song in an album"""
@@ -258,9 +294,9 @@ class YTMusicDL:
                 self.log.debug(
                     "Using authenticated YTMusic instance to get album data..."
                 )
-                self.last_raw_data = data = self.ytmusic_auth.get_album(browse_id)
+                self.last_raw_data = data = self._request(self.ytmusic_auth.get_album, browse_id)
             else:
-                self.last_raw_data = data = self.ytmusic.get_album(browse_id)
+                self.last_raw_data = data = self._request(self.ytmusic.get_album, browse_id)
 
             # Parse raw data from API
             album = self.parser.parse_album_data_list(data, browse_id)
@@ -302,7 +338,7 @@ class YTMusicDL:
         source = url.get_source(source)
         id = source["id"]
 
-        self.last_raw_data = data = self.ytmusic.get_watch_playlist(id, limit=2)
+        self.last_raw_data = data = self._request(self.ytmusic.get_watch_playlist, id, limit=2)
 
         if not data or "tracks" not in data or not isinstance(data["tracks"], list) or len(data["tracks"]) == 0:
             raise ValueError(f"Could not find song info for source: {source}")
@@ -352,25 +388,22 @@ class YTMusicDL:
 
         self.log.debug(f"Fetching playlist info for source: {source}")
 
+        limit = self.config.playlist_limit
         try:
-            self.last_raw_data = data = self.ytmusic.get_playlist(
-                source["id"], limit=self.config.playlist_limit
-            )
-        except KeyboardInterrupt:
-            raise
+            data = self._request(self.ytmusic.get_playlist, source["id"], limit=limit)
         except Exception:
-            if self.ytmusic_auth:
-                self.log.debug(
-                    "Trying to fetch playlist with authenticated YTMusic instance..."
-                )
-                self.last_raw_data = data = self.ytmusic_auth.get_playlist(
-                    source["id"], limit=self.config.playlist_limit
-                )
-            else:
+            if not self.ytmusic_auth:
                 raise
+            self.log.debug(
+                "Trying to fetch playlist with authenticated YTMusic instance..."
+            )
+            data = self._request(
+                self.ytmusic_auth.get_playlist, source["id"], limit=limit
+            )
+        self.last_raw_data = data
 
         # Songs are fetched in pages, so there can be more of them than the limit
-        data["tracks"] = data["tracks"][: self.config.playlist_limit]
+        data["tracks"] = data["tracks"][:limit]
 
         playlist = self.parser.parse_playlist_data(data)
         playlist["source"] = source
@@ -413,6 +446,24 @@ class YTMusicDL:
                 VARIOUS_ARTISTS if is_various else Artist(name=artist, id="")
             ]
             album["compilation"] = self.parser.is_compilation(album["artists"])
+
+    def _is_available(self, song: Song) -> bool:
+        """Check if a song from a list can be downloaded, with a warning if it can't"""
+        # The parser generates an ID for songs that don't have one
+        if not song["id"].startswith("unknown_"):
+            return True
+
+        self.log.warning(
+            f"Skipping '{song['title']}', it's not available on YouTube Music."
+        )
+        return False
+
+    def _log_finished(self, kind: str, name: str, failed: int):
+        """Log the end of a download with multiple songs or releases"""
+        if failed:
+            self.log.warning(f"Finished {kind}: {name}, but {failed} failed.")
+        else:
+            self.log.success(f"Downloaded {kind}: {name}")
 
     def download_song(self, song: Song | Source | str) -> str:
         """Download a song from a source to the output path"""
@@ -538,8 +589,8 @@ class YTMusicDL:
         self.log.debug(f"Fetching artist info for source: {source}")
 
         try:
-            self.last_raw_data = artist = self.ytmusic.get_artist(source["id"])
-        except KeyError:
+            self.last_raw_data = artist = self._request(self.ytmusic.get_artist, source["id"])
+        except UnexpectedResponse:
             raise ValueError(f"'{source['id']}' is not a YouTube Music artist.") from None
 
         releases = {}
@@ -554,7 +605,7 @@ class YTMusicDL:
 
             if section.get("browseId") and section.get("params"):
                 # The artist page only shows some of the releases
-                items = self.ytmusic.get_artist_albums(
+                items = self._request(self.ytmusic.get_artist_albums,
                     section["browseId"], section["params"], limit=None
                 )
 
@@ -574,6 +625,7 @@ class YTMusicDL:
         self.log.info(f"Downloading artist: '{name}' ({counts})...")
 
         album_titles = set()
+        failed = 0
 
         for release_type, album_ids in releases.items():
             for album_id in album_ids:
@@ -585,11 +637,12 @@ class YTMusicDL:
                 except (KeyboardInterrupt, DownloadLimitReached):
                     raise
                 except Exception as e:
+                    failed += 1
                     self.log.error(f"Failed to download release: {album_id}\n{e}")
                     self.log.debug(traceback.format_exc())
                     continue
 
-        self.log.success(f"Downloaded artist: '{name}'")
+        self._log_finished("artist", f"'{name}'", failed)
 
     def download_album(
         self,
@@ -628,6 +681,7 @@ class YTMusicDL:
                 songs.append(song)
 
         titles = set()
+        failed = 0
         if not songs:
             return titles
 
@@ -636,6 +690,8 @@ class YTMusicDL:
         )
 
         for song in songs:
+            if not self._is_available(song):
+                continue
             try:
                 dl_song = Song(**song)
                 dl_song["album"] = album
@@ -644,6 +700,7 @@ class YTMusicDL:
             except (KeyboardInterrupt, DownloadLimitReached):
                 raise
             except Exception as e:
+                failed += 1
                 self.log.error(
                     f"Failed to download song: {utils.sourceable_str(song)}"
                 )
@@ -652,7 +709,7 @@ class YTMusicDL:
                 self.log.debug(traceback.format_exc())
                 continue
 
-        self.log.success(f"Downloaded album: {utils.sourceable_str(album)}")
+        self._log_finished("album", utils.sourceable_str(album), failed)
 
         return titles
 
@@ -669,6 +726,7 @@ class YTMusicDL:
         songs = dict(playlist["songs"]).values()
         downloaded = {}
         cancel_after = None
+        failed = 0
 
         self._cooldown()
 
@@ -677,6 +735,8 @@ class YTMusicDL:
         )
 
         for index, song in enumerate(songs, start=1):
+            if not self._is_available(song):
+                continue
             try:
                 dl_song = Song(**song)
                 dl_song["playlist"] = playlist
@@ -696,6 +756,7 @@ class YTMusicDL:
                 if not self.archive:
                     break
             except Exception as e:
+                failed += 1
                 self.log.error(
                     f"Failed to download song: {utils.sourceable_str(song)}\n{e}"
                 )
@@ -756,7 +817,7 @@ class YTMusicDL:
         if cancel_after:
             raise cancel_after
 
-        self.log.success(f"Downloaded playlist: {utils.sourceable_str(playlist)}")
+        self._log_finished("playlist", utils.sourceable_str(playlist), failed)
 
     def download_library_songs(self):
         """Download all songs from the user's library"""
@@ -766,7 +827,7 @@ class YTMusicDL:
 
         self.log.status("Loading library songs...")
 
-        songs = self.ytmusic_auth.get_library_songs(
+        songs = self._request(self.ytmusic_auth.get_library_songs,
             self.config.library_songs_limit, order=self.config.library_order
         )
 
@@ -808,12 +869,15 @@ class YTMusicDL:
         else:
             raise ValueError(f"Invalid source type: {source['type']}")
 
-    def download_many(self, sources: list[Source | str]):
-        """Download from multiple sources"""
+    def download_many(self, sources: list[Source | str]) -> bool:
+        """Download from multiple sources\n
+        Returns False if there were any errors, or if it was interrupted"""
 
         if len(sources) == 0:
             self.log.warning("No sources provided for download.")
-            return
+            return True
+
+        interrupted = False
 
         try:
             for source in sources:
@@ -826,8 +890,13 @@ class YTMusicDL:
                     self.log.debug(traceback.format_exc())
                     continue
         except KeyboardInterrupt:
+            interrupted = True
             self.log.warning("Download interrupted by user.")
         except DownloadLimitReached as e:
             self.log.info(str(e))
 
+        # Checked first, since the statistics are logged as an error if there are any
+        success = not interrupted and self.log.counting_handler.error_count == 0
         print_stats(self.download_count, print_success=len(sources) > 1)
+
+        return success

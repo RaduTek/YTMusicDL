@@ -27,6 +27,7 @@ def run(tmp_path, monkeypatch):
 
         def download_many(self, urls):
             downloaded.extend(urls)
+            return "fail" not in urls
 
     monkeypatch.setattr(cli, "YTMusicDL", FakeYTMusicDL)
 
@@ -135,3 +136,9 @@ def test_genre_requires_url(run, capsys):
     with pytest.raises(SystemExit):
         run("--genre", "Techno")
     assert "--genre requires" in capsys.readouterr().err
+
+
+def test_exit_code_after_failed_download(run):
+    with pytest.raises(SystemExit) as e:
+        run("fail")
+    assert e.value.code == 1
