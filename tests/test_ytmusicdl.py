@@ -185,3 +185,129 @@ def test_artist_releases_option(artist_client, releases, expected):
     ytmdl = artist_client(artist_releases=releases)
     ytmdl.download(ARTIST_ID)
     assert {album for album, _ in ytmdl.downloaded} == expected
+
+
+@pytest.mark.parametrize("use_archive", [True, False])
+@pytest.mark.parametrize(
+    "options, expected", [({"name": "My: Mix"}, "My_ Mix.m3u"), ({}, "Title.m3u")]
+)
+def test_download_name_sets_playlist_file(
+    monkeypatch, tmp_path, use_archive, options, expected
+):
+    ytmdl = ytmusicdl.YTMusicDL(
+        Config(
+            base_path=str(tmp_path),
+            archive_file=str(tmp_path / "archive.json") if use_archive else None,
+            downloads=[{"url": "PLa", **options}],
+        )
+    )
+    song = {"id": "vid1", "title": "Song", "duration": 10}
+
+    def get_playlist_info(source):
+        return {"id": "PLa", "title": "Title", "source": source, "songs": {"vid1": song}}
+
+    def download_song(song):
+        if ytmdl.archive:
+            ytmdl.archive.add_song("vid1", "Song", 10, "song.m4a")
+        return "song.m4a"
+
+    monkeypatch.setattr(ytmdl, "get_playlist_info", get_playlist_info)
+    monkeypatch.setattr(ytmdl, "download_song", download_song)
+
+    ytmdl.download("PLa")
+    assert [file.name for file in tmp_path.glob("*.m3u")] == [expected]
+    assert "song.m4a" in (tmp_path / expected).read_text()
+
+
+VARIOUS = {"album": "Mix", "album_artist": "Various Artists"}
+
+
+@pytest.mark.parametrize(
+    "metadata, files, tags",
+    [
+        ({}, ["A/Single/1 - S1.m4a", "A/Single/1 - S2.m4a"], (1, 1, False)),
+        (
+            VARIOUS,
+            ["Various Artists/Mix/1 - S1.m4a", "Various Artists/Mix/2 - S2.m4a"],
+            (2, 2, True),
+        ),
+        ({"album": "Mix"}, ["A/Mix/1 - S1.m4a", "A/Mix/2 - S2.m4a"], (2, 2, False)),
+        (
+            {"album_artist": "Label"},
+            ["Label/Single/1 - S1.m4a", "Label/Single/1 - S2.m4a"],
+            (1, 1, False),
+        ),
+    ],
+)
+def test_playlist_as_album(monkeypatch, tmp_path, metadata, files, tags):
+    ytmdl = ytmusicdl.YTMusicDL(
+        Config(
+            base_path=str(tmp_path),
+            output_template="preset:artist_album_song",
+            write_playlist_file=False,
+            genre_lookup=False,
+            downloads=[{"url": "PLa", "metadata": metadata}],
+        )
+    )
+    artists = [{"name": "A", "id": "a"}]
+    album = {"title": "Single", "artists": artists, "total": 1, "compilation": False}
+    songs = {
+        id: {"id": id, "title": id.upper(), "artists": artists, "duration": 10}
+        for id in ("s1", "s2")
+    }
+    embedded = []
+
+    def get_song_with_album(source):
+        return {"index": 1, "album": album, "metadataFull": True}
+
+    monkeypatch.setattr(
+        ytmdl,
+        "get_playlist_info",
+        lambda source: {"id": "PLa", "title": "T", "source": source, "songs": songs},
+    )
+    monkeypatch.setattr(ytmdl, "get_song_with_album", get_song_with_album)
+    monkeypatch.setattr(
+        ytmusicdl.Downloader, "download_audio", lambda self, song, path: None
+    )
+    monkeypatch.setattr(
+        ytmusicdl,
+        "embed_metadata",
+        lambda path, song, config: embedded.append((path, song)),
+    )
+
+    ytmdl.download("PLa")
+    assert [path for path, _ in embedded] == [str(tmp_path / file) for file in files]
+
+    song = embedded[1][1]
+    result = song["index"], song["album"]["total"], song["album"]["compilation"]
+    assert result == tags
+    # The shared album is not modified
+    assert album["title"] == "Single" and album["artists"] is artists
+
+
+def test_album_is_added_to_song_without_one(monkeypatch):
+    ytmdl = ytmusicdl.YTMusicDL(Config(metadata=VARIOUS))
+    song = {"title": "Song"}
+    ytmdl._override_album(song)
+    assert song["album"]["title"] == "Mix"
+    assert song["album"]["compilation"] is True
+
+
+@pytest.mark.parametrize("limit, expected", [(2, 2), (5, 3)])
+def test_playlist_limit_is_exact(monkeypatch, limit, expected):
+    class FakeYTMusic:
+        def get_playlist(self, id, limit):
+            # Returns full pages, even if the limit is lower
+            return {
+                "id": id,
+                "title": "T",
+                "duration_seconds": 30,
+                "trackCount": 3,
+                "thumbnails": [{"url": "x=s60"}],
+                "tracks": [{"videoId": f"vid{i}", "title": "S"} for i in range(3)],
+            }
+
+    monkeypatch.setattr(ytmusicdl, "YTMusic", FakeYTMusic)
+    ytmdl = ytmusicdl.YTMusicDL(Config(playlist_limit=limit))
+    songs = ytmdl.get_playlist_info("PLa")["songs"]
+    assert list(songs) == [f"vid{i}" for i in range(expected)]

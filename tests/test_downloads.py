@@ -57,6 +57,13 @@ def test_last_definition_of_a_source_is_used():
         ({"url": "PLb", "output_template": "{nope}.{ext}"}, "Unknown key 'nope'"),
         ({"url": "PLb", "metadata": {"nope": "x"}}, "Unknown metadata"),
         ({"url": "PLb", "metadata": "x"}, "'metadata'"),
+        ({"url": "PLb", "name": 1}, "'name' must be"),
+        ({"url": "PLb", "name": " "}, "'name' must be"),
+        ({"url": "MPREb", "name": "x"}, "only be set for playlists"),
+        (
+            {"url": "https://music.youtube.com/playlist?list=OLAK5uy_a", "name": "x"},
+            "only be set for playlists",
+        ),
     ],
 )
 def test_invalid_download(entry, error):

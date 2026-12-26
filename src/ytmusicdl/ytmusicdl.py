@@ -343,6 +343,9 @@ class YTMusicDL:
             else:
                 raise
 
+        # Songs are fetched in pages, so there can be more of them than the limit
+        data["tracks"] = data["tracks"][: self.config.playlist_limit]
+
         playlist = self.parser.parse_playlist_data(data)
         playlist["source"] = source
 
@@ -355,6 +358,32 @@ class YTMusicDL:
         if self.config.genre_lookup:
             return self.genre_lookup.find(song)
         return None
+
+    def _override_album(self, song: Song):
+        """Apply the album and album artist from the metadata option to a song"""
+        title = self.config.metadata.get("album")
+        artist = self.config.metadata.get("album_artist")
+
+        if not title and not (artist and "album" in song):
+            return
+
+        # The album can be shared with other songs, so it must not be modified
+        song["album"] = album = copy.copy(song.get("album", {}))
+
+        if title:
+            album["title"] = title
+
+            if "playlist" in song:
+                # The playlist is used as the album, so number the songs by it
+                song["index"] = song["playlist_index"]
+                album["total"] = len(song["playlist"]["songs"])
+
+        if artist:
+            is_various = artist.strip().casefold() == VARIOUS_ARTISTS["name"].casefold()
+            album["artists"] = [
+                VARIOUS_ARTISTS if is_various else Artist(name=artist, id="")
+            ]
+            album["compilation"] = self.parser.is_compilation(album["artists"])
 
     def download_song(self, song: Song | Source | str) -> str:
         """Download a song from a source to the output path"""
@@ -380,6 +409,8 @@ class YTMusicDL:
         if self.config.song_full_metadata and not song.get("metadataFull", False):
             song_extra = self.get_song_with_album(song["source"])
             song.update(song_extra)
+
+        self._override_album(song)
 
         self._cooldown(2)
 
@@ -593,12 +624,12 @@ class YTMusicDL:
             f"Downloading playlist: {utils.sourceable_str(playlist)} ({len(songs)} songs)..."
         )
 
-        for song in songs:
+        for index, song in enumerate(songs, start=1):
             try:
                 dl_song = Song(**song)
                 dl_song["playlist"] = playlist
                 dl_song["source"] = url.get_source(dl_song["id"])
-                dl_song["playlist_index"] = dl_song.get("index", 0)
+                dl_song["playlist_index"] = index
 
                 file = self.download_song(dl_song)
 
@@ -616,12 +647,14 @@ class YTMusicDL:
                 self.log.debug(traceback.format_exc())
                 continue
 
+        # The name set for the download overrides the playlist's title
+        download = self.downloads.get(playlist["source"]["id"])
+        name = (download and download.name) or playlist["title"]
+        playlist_file = (
+            f"{sanitize_value(name, self.config)}.{self.config.playlist_extension}"
+        )
+
         if self.archive:
-            playlist_file = (
-                sanitize_value(playlist["title"], self.config)
-                + "."
-                + self.config.playlist_extension
-            )
             self.archive.add_playlist(
                 playlist_id=playlist["id"],
                 title=playlist["title"],
@@ -640,7 +673,7 @@ class YTMusicDL:
                     )
                 else:
                     archive_playlist = playlist_to_archive(
-                        playlist, downloaded, self.config
+                        playlist, downloaded, playlist_file
                     )
                 write_playlist_file(self.base_path, archive_playlist)
             except Exception as e:

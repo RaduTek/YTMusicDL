@@ -9,7 +9,7 @@ from ytmusicdl.types import ArtistRelease, AudioFormat, AudioQuality, CoverForma
 
 
 # Tags that can be set to a fixed value with the metadata option
-METADATA_KEYS = {"genre"}
+METADATA_KEYS = {"genre", "album", "album_artist"}
 
 
 def _matches_type(value: Any, expected: Any) -> bool:

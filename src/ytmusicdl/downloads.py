@@ -23,6 +23,8 @@ class Download:
 
     source: Source
     config: Config
+    # Used for the playlist file instead of the playlist's title
+    name: str | None = None
 
 
 def _parse_download(entry: dict, config: Config) -> Download:
@@ -36,6 +38,15 @@ def _parse_download(entry: dict, config: Config) -> Download:
         source = url.get_source(entry_url)
     except KeyError as e:
         raise ValueError(f"Missing {e} parameter in URL.") from None
+
+    name = options.pop("name", None)
+    if name is not None:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("'name' must be a non-empty string.")
+        # Albums can also have playlist URLs, but don't get a playlist file
+        is_playlist = source["type"] == "playlist" and source.get("subtype") != "album"
+        if not is_playlist and source["type"] != "library_songs":
+            raise ValueError("'name' can only be set for playlists.")
 
     for key in options:
         if key in GLOBAL_OPTIONS:
@@ -51,7 +62,7 @@ def _parse_download(entry: dict, config: Config) -> Download:
     fill_presets(download_config)
     check_template(download_config.output_template)
 
-    return Download(source, download_config)
+    return Download(source, download_config, name)
 
 
 def parse_downloads(config: Config) -> dict[str, Download]:

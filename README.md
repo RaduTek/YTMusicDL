@@ -169,6 +169,7 @@ Add a `[[downloads]]` section for each URL that needs its own options, after all
 format = "m4a"
 
 [[downloads]]
+name = "DnB"
 url = "https://music.youtube.com/playlist?list=PLabc"
 metadata = { genre = "Drum & Bass" }
 
@@ -180,9 +181,23 @@ metadata = { genre = "House" }
 
 - Running `ytmusicdl` without a URL downloads all of them.
 - Running it with a URL only downloads that URL, using its options from the config file if there are any.
-- `metadata` sets a tag to a fixed value for all songs. Only `genre` is supported. For a single run, use `--genre` instead.
+- `name` sets the file name of the playlist file, without the extension (`DnB.m3u` in this example). By default, the playlist's title is used. It can only be set for playlists, and doesn't change `{playlist_title}` in output templates.
+- `metadata` sets tags to a fixed value for all songs. `genre`, `album` and `album_artist` are supported. To set the genre for a single run, use `--genre` instead.
 - Options that apply to the whole run can't be set here, like `base_path`, `archive_file`, and the login and log options.
 - Songs that were already downloaded are skipped, so their tags are not updated.
+
+### Playlists as albums
+
+To save a playlist of singles as one album, set its `album` and `album_artist`. Both are used for tags and output templates:
+
+```toml
+[[downloads]]
+url = "https://music.youtube.com/playlist?list=PLabc"
+write_playlist_file = false
+metadata = { album = "Some Soundtrack", album_artist = "Various Artists" }
+```
+
+Setting `album` also numbers the songs by their position in the playlist. Setting `album_artist` to "Various Artists", or a name from `compilation_artists`, marks the album as a compilation.
 
 ### Artists
 
