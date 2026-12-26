@@ -18,6 +18,9 @@ def parse_id_type(id: str) -> UrlType:
         return "album"
     elif id.startswith("PL") or id.startswith("LM"):
         return "playlist"
+    elif id.startswith("UC") and len(id) == 24:
+        # Channel IDs have a fixed length, video IDs that start with UC are shorter
+        return "artist"
     elif id == "liked_songs":
         return "liked_songs"
     elif id == "library_songs":
@@ -40,6 +43,8 @@ def parse_id(id: str) -> Source:
             source["url"] = f"{base_url}playlist?list={id}"
         case "album":
             source["url"] = f"{base_url}browse/{id}"
+        case "artist":
+            source["url"] = f"{base_url}channel/{id}"
         case "liked_songs":
             source["type"] = "playlist"
             source["subtype"] = "liked_songs"
@@ -79,6 +84,9 @@ def parse_url(url: str) -> Source:
             case "browse":
                 source["id"] = parsed.path.split("/")[-1]
                 source["type"] = "album"
+            case "channel" if len(path) > 2 and parse_id_type(path[2]) == "artist":
+                source["id"] = path[2]
+                source["type"] = "artist"
             case _:
                 raise ValueError("Invalid YouTube Music URL")
 

@@ -184,6 +184,18 @@ metadata = { genre = "House" }
 - Options that apply to the whole run can't be set here, like `base_path`, `archive_file`, and the login and log options.
 - Songs that were already downloaded are skipped, so their tags are not updated.
 
+### Artists
+
+Use an artist's `https://music.youtube.com/channel/UC...` link to download all of their albums, singles and EPs. To only get some of them, set `artist_releases`, which can also be set for a single download:
+
+```toml
+artist_releases = ["albums"]  # or "singles", which includes EPs
+```
+
+Songs from singles and EPs are skipped if a song with the same title was downloaded from one of the artist's albums. Songs on compilations and on other artists' releases are only included if YT Music lists the release on the artist's page.
+
+Artists can have hundreds of songs, so using an archive file and setting `cooldown_duration` (in seconds) is recommended.
+
 ### Genres
 
 YT Music doesn't provide genres, so they are looked up on iTunes by artist and title. If there is no good match, the genre is left empty.

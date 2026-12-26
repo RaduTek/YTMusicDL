@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from types import NoneType, UnionType
 from typing import Any, Literal, get_args, get_origin
-from ytmusicdl.types import AudioFormat, AudioQuality, CoverFormat
+from ytmusicdl.types import ArtistRelease, AudioFormat, AudioQuality, CoverFormat
 
 
 # Tags that can be set to a fixed value with the metadata option
@@ -112,6 +112,11 @@ class Config:
     cooldown_duration: int = 0
 
     song_full_metadata: bool = True
+
+    # Releases to get when downloading an artist, "singles" includes EPs
+    artist_releases: list[ArtistRelease] = field(
+        default_factory=lambda: ["albums", "singles"]
+    )
 
     album_song_instead_of_video: bool = True
     artist_separator: str = "; "
@@ -231,6 +236,9 @@ class Config:
                 )
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"Metadata '{key}' must be a non-empty string.")
+
+        if not self.artist_releases:
+            raise ValueError("'artist_releases' must not be empty.")
 
         if self.archive_file and not self.archive_file.endswith(".json"):
             raise ValueError("Archive file must be a JSON file.")

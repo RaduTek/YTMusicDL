@@ -6,6 +6,9 @@ audio_formats = list(get_args(AudioFormat))
 AudioQuality = Literal["medium", "high"]
 audio_qualities = list(get_args(AudioQuality))
 
+ArtistRelease = Literal["albums", "singles"]
+artist_releases = list(get_args(ArtistRelease))
+
 CoverFormat = Literal["png", "jpg"]
 cover_formats = list(get_args(CoverFormat))
 

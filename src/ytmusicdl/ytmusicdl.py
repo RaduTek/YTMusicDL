@@ -166,7 +166,7 @@ class YTMusicDL:
 
         # Check if the album is already audio
         if all(
-            song.get("type", "unavailable") == ["audio", "unavailable"]
+            song.get("type", "unavailable") == "audio"
             for song in album["songs"].values()
         ):
             return
@@ -450,8 +450,76 @@ class YTMusicDL:
 
         return str(output_path)
 
-    def download_album(self, album: AlbumList | Source | str):
-        """Download all songs in an album"""
+    def get_artist_releases(
+        self, source: Source | str
+    ) -> tuple[str, dict[ArtistRelease, list[str]]]:
+        """Get the name of an artist and the album IDs of their releases, by type"""
+
+        source = url.get_source(source, "artist")
+
+        self.log.debug(f"Fetching artist info for source: {source}")
+
+        try:
+            self.last_raw_data = artist = self.ytmusic.get_artist(source["id"])
+        except KeyError:
+            raise ValueError(f"'{source['id']}' is not a YouTube Music artist.")
+
+        releases = {}
+
+        # Always start with albums, so songs on singles can be compared to them
+        for release_type in artist_releases:
+            if release_type not in self.config.artist_releases:
+                continue
+
+            section = artist.get(release_type) or {}
+            items = section.get("results", [])
+
+            if section.get("browseId") and section.get("params"):
+                # The artist page only shows some of the releases
+                items = self.ytmusic.get_artist_albums(
+                    section["browseId"], section["params"], limit=None
+                )
+
+            ids = [item["browseId"] for item in items if item.get("browseId")]
+            releases[release_type] = list(dict.fromkeys(ids))
+
+        return artist["name"], releases
+
+    def download_artist(self, source: Source | str):
+        """Download the albums and singles of an artist\n
+        Songs from singles are skipped if a song with the same title was on an album"""
+
+        self.log.status("Loading artist info...")
+        name, releases = self.get_artist_releases(source)
+
+        counts = ", ".join(f"{len(ids)} {type}" for type, ids in releases.items())
+        self.log.info(f"Downloading artist: '{name}' ({counts})...")
+
+        album_titles = set()
+
+        for release_type, album_ids in releases.items():
+            for album_id in album_ids:
+                try:
+                    if release_type == "albums":
+                        album_titles |= self.download_album(album_id)
+                    else:
+                        self.download_album(album_id, skip_titles=album_titles)
+                except KeyboardInterrupt:
+                    raise
+                except Exception as e:
+                    self.log.error(f"Failed to download release: {album_id}\n{e}")
+                    self.log.debug(traceback.format_exc())
+                    continue
+
+        self.log.success(f"Downloaded artist: '{name}'")
+
+    def download_album(
+        self,
+        album: AlbumList | Source | str,
+        skip_titles: set[str] | frozenset[str] = frozenset(),
+    ) -> set[str]:
+        """Download all songs in an album, except for songs in skip_titles\n
+        Returns the titles of the songs that are now available, in lower case"""
 
         if not isinstance(album, dict) or "title" not in album:
             try:
@@ -469,7 +537,19 @@ class YTMusicDL:
 
         self._cooldown()
 
-        songs = dict(album["songs"]).values()
+        songs = []
+        for song in album["songs"].values():
+            if song["title"].casefold() in skip_titles:
+                self.log.info(
+                    f"Skipping '{song['title']}' from '{album['title']}', already on an album."
+                )
+            else:
+                songs.append(song)
+
+        titles = set()
+        if not songs:
+            return titles
+
         self.log.info(
             f"Downloading album: {utils.sourceable_str(album)} ({len(songs)} songs)..."
         )
@@ -479,6 +559,7 @@ class YTMusicDL:
                 dl_song = Song(**song)
                 dl_song["album"] = album
                 self.download_song(dl_song)
+                titles.add(song["title"].casefold())
             except KeyboardInterrupt:
                 raise
             except Exception as e:
@@ -491,6 +572,8 @@ class YTMusicDL:
                 continue
 
         self.log.success(f"Downloaded album: {utils.sourceable_str(album)}")
+
+        return titles
 
     def download_playlist(self, playlist: PlayList | Source | str):
         """Download all songs in a playlist"""
@@ -614,6 +697,8 @@ class YTMusicDL:
             self.download_song(source)
         elif source["type"] == "playlist":
             self.download_playlist(source)
+        elif source["type"] == "artist":
+            self.download_artist(source)
         elif source["type"] == "library_songs":
             self.download_library_songs()
         else:

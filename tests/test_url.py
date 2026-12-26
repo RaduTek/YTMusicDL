@@ -14,6 +14,9 @@ BASE = "https://music.youtube.com/"
         ("MPREb_abc", "album", "browse/MPREb_abc"),
         ("OLAK5uy_abc", "album", "browse/OLAK5uy_abc"),
         ("library_songs", "library_songs", "library/songs"),
+        ("UC285VkDO4L7aMOiTrnzD8mw", "artist", "channel/UC285VkDO4L7aMOiTrnzD8mw"),
+        # Video ID that looks like the start of a channel ID
+        ("UC285VkDO4L", "watch", "watch?v=UC285VkDO4L"),
     ],
 )
 def test_parse_id(id, type, url):
@@ -37,6 +40,11 @@ def test_parse_id_liked_songs():
         ("https://youtu.be/abc?si=xyz", "abc", "watch"),
         (BASE + "playlist?list=PLabc", "PLabc", "playlist"),
         (BASE + "browse/MPREb_abc", "MPREb_abc", "album"),
+        (
+            BASE + "channel/UC285VkDO4L7aMOiTrnzD8mw?si=x",
+            "UC285VkDO4L7aMOiTrnzD8mw",
+            "artist",
+        ),
     ],
 )
 def test_parse_url(url, id, type):
@@ -54,6 +62,8 @@ def test_parse_url_album_playlist_has_subtype():
     [
         ("https://example.com/watch?v=abc", "Not a YouTube URL"),
         (BASE + "explore", "Invalid YouTube Music URL"),
+        (BASE + "channel", "Invalid YouTube Music URL"),
+        (BASE + "channel/abc", "Invalid YouTube Music URL"),
         (BASE, "Invalid YouTube Music URL"),
     ],
 )

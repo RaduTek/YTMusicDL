@@ -104,3 +104,84 @@ def test_genre_lookup_is_only_a_fallback(monkeypatch, options, expected, lookups
     monkeypatch.setattr(ytmdl.genre_lookup, "find", find)
     assert ytmdl._get_genre({"title": "Song"}) == expected
     assert len(calls) == lookups
+
+
+ARTIST_ID = "UC285VkDO4L7aMOiTrnzD8mw"
+
+
+@pytest.fixture
+def artist_client(monkeypatch):
+    """Create clients for a fake artist, with the songs they download recorded"""
+    # Titles of the songs on each release
+    releases = {
+        "MPRE_album": ["Song", "Broken"],
+        "MPRE_single": ["SONG", "Song (Remix)"],
+        "MPRE_old": ["Broken"],
+        "MPRE_dup": ["Song"],
+    }
+
+    class FakeYTMusic:
+        def get_artist(self, id):
+            assert id == ARTIST_ID
+            return {
+                "name": "Artist",
+                "singles": {
+                    "browseId": "MPAD",
+                    "params": "x",
+                    "results": [{"browseId": "MPRE_single"}],
+                },
+                "albums": {"browseId": None, "results": [{"browseId": "MPRE_album"}]},
+            }
+
+        def get_artist_albums(self, browse_id, params, limit):
+            assert limit is None
+            ids = ["MPRE_error", "MPRE_single", "MPRE_old", "MPRE_dup"]
+            return [{"browseId": id} for id in ids]
+
+    def create(**options):
+        ytmdl = ytmusicdl.YTMusicDL(Config(**options))
+        ytmdl.downloaded = []
+
+        def get_album_list(source):
+            id = source["id"]
+            songs = {
+                f"{id}{title}": {"id": f"{id}{title}", "title": title}
+                for title in releases[id]
+            }
+            return {"id": id, "title": id, "songs": songs}
+
+        def download_song(song):
+            if song["id"] == "MPRE_albumBroken":
+                raise RuntimeError("fail")
+            ytmdl.downloaded.append((song["album"]["id"], song["title"]))
+
+        monkeypatch.setattr(ytmdl, "get_album_list", get_album_list)
+        monkeypatch.setattr(ytmdl, "download_song", download_song)
+        return ytmdl
+
+    monkeypatch.setattr(ytmusicdl, "YTMusic", FakeYTMusic)
+    return create
+
+
+def test_artist_skips_singles_that_are_on_albums(artist_client):
+    ytmdl = artist_client()
+    ytmdl.download(ARTIST_ID)
+    assert ytmdl.downloaded == [
+        ("MPRE_album", "Song"),
+        ("MPRE_single", "Song (Remix)"),
+        # Failed to download from the album, so it's not a duplicate
+        ("MPRE_old", "Broken"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "releases, expected",
+    [
+        (["albums"], {"MPRE_album"}),
+        (["singles"], {"MPRE_single", "MPRE_old", "MPRE_dup"}),
+    ],
+)
+def test_artist_releases_option(artist_client, releases, expected):
+    ytmdl = artist_client(artist_releases=releases)
+    ytmdl.download(ARTIST_ID)
+    assert {album for album, _ in ytmdl.downloaded} == expected

@@ -44,6 +44,8 @@ def test_validate_accepts(options):
         ({"urls": "abc"}, "'urls'"),
         ({"urls": [1]}, "'urls'"),
         ({"cover_size": 49}, "Cover size"),
+        ({"artist_releases": ["videos"]}, "'artist_releases'"),
+        ({"artist_releases": []}, "must not be empty"),
         ({"downloads": ["abc"]}, "'downloads'"),
         ({"metadata": {"nope": "x"}}, "Unknown metadata 'nope'"),
         ({"metadata": {"genre": 5}}, "non-empty string"),
