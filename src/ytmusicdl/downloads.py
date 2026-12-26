@@ -1,16 +1,17 @@
 from dataclasses import dataclass, fields, replace
+
 import ytmusicdl.url as url
 from ytmusicdl.config import Config
 from ytmusicdl.presets import fill_presets
 from ytmusicdl.template import check_template
 from ytmusicdl.types import Source
 
-
 # Options that apply to the whole run, so they can't be set for a single download
 GLOBAL_OPTIONS = {
     *("urls", "downloads", "print_config"),
     *("base_path", "archive_file", "hide_archive_message"),
     *("auth_file", "cookies_file", "cookies_from_browser"),
+    "download_limit",
     *("verbose", "emojis", "log", "log_verbose"),
 }
 

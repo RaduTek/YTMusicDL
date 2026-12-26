@@ -1,7 +1,9 @@
-from pathlib import Path
 import json
-from datetime import datetime, timezone
-from typing import Dict, List, Optional, TypedDict
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TypedDict
+
 from ytmusicdl.types import PlayList
 
 ISO_FMT = "%Y-%m-%dT%H:%M:%S%z"
@@ -21,32 +23,32 @@ class ArchivePlayList(TypedDict):
 
     title: str
     file: str
-    downloaded: datetime
-    updated: datetime
-    songs: List[str]
+    downloaded: str
+    updated: str
+    songs: list[str]
 
 
 class ArchivePlayListExtended(ArchivePlayList):
     """Extended playlist metadata including song details."""
 
-    songs_data: List[ArchiveSong]
+    songs_data: list[ArchiveSong]
 
 
 class ArchiveData(TypedDict):
     """Top-level structure of the archive JSON file."""
 
-    songs: Dict[str, ArchiveSong]
-    playlists: Dict[str, ArchivePlayList]
+    songs: dict[str, ArchiveSong]
+    playlists: dict[str, ArchivePlayList]
 
 
 def _iso_now() -> str:
     """Return current time in ISO‑8601 format with UTC offset."""
-    return datetime.now(timezone.utc).strftime(ISO_FMT)
+    return datetime.now(UTC).strftime(ISO_FMT)
 
 
 def _iso_parse(date_str: str) -> datetime:
     """Parse an ISO‑8601 date string into a UTC datetime object."""
-    return datetime.strptime(date_str, ISO_FMT).replace(tzinfo=timezone.utc)
+    return datetime.strptime(date_str, ISO_FMT).replace(tzinfo=UTC)
 
 
 def playlist_to_archive(
@@ -55,7 +57,6 @@ def playlist_to_archive(
     """Convert a PlayList object to an ArchivePlayList dictionary.
     Only includes songs that have a file."""
 
-    songs = songs_files.keys()
     songs_data: list[ArchiveSong] = [
         {
             "title": song["title"],
@@ -70,7 +71,7 @@ def playlist_to_archive(
     return ArchivePlayListExtended(
         title=playlist["title"],
         file=playlist_file,
-        songs=songs,
+        songs=list(songs_files),
         songs_data=songs_data,
         downloaded=_iso_now(),
         updated=_iso_now(),
@@ -119,7 +120,7 @@ class Archive:
         title: str,
         duration: int,
         file_path: str | Path,
-        downloaded: Optional[str] = None,
+        downloaded: str | None = None,
         overwrite: bool = False,
         exception_on_exists: bool = True,
     ):
@@ -162,9 +163,9 @@ class Archive:
         playlist_id: str,
         title: str,
         file_path: str | Path,
-        song_ids: List[str],
-        downloaded: Optional[str] = None,
-        updated: Optional[str] = None,
+        song_ids: Iterable[str],
+        downloaded: str | None = None,
+        updated: str | None = None,
     ):
         """Create or update a playlist entry."""
 

@@ -1,4 +1,4 @@
-from typing import TypedDict, Literal, NotRequired, get_args
+from typing import Literal, TypedDict, get_args
 
 AudioFormat = Literal["opus", "m4a"]
 audio_formats = list(get_args(AudioFormat))
@@ -12,9 +12,13 @@ artist_releases = list(get_args(ArtistRelease))
 CoverFormat = Literal["png", "jpg"]
 cover_formats = list(get_args(CoverFormat))
 
+LibraryOrder = Literal["a_to_z", "z_to_a", "recently_added"]
+
 SongType = Literal["audio", "video", "unavailable"]
 
-UrlType = Literal["watch", "playlist", "album", "artist", "library"]
+UrlType = Literal[
+    "watch", "playlist", "album", "artist", "liked_songs", "library_songs"
+]
 
 song_types: dict[str, SongType] = {
     "MUSIC_VIDEO_TYPE_ATV": "audio",
@@ -24,10 +28,10 @@ song_types: dict[str, SongType] = {
 }
 
 
-class Source(TypedDict):
+class Source(TypedDict, total=False):
     url: str
     type: UrlType
-    subtype: NotRequired[UrlType]
+    subtype: UrlType
     id: str
 
 
@@ -36,12 +40,12 @@ def is_source(obj: object) -> bool:
     return isinstance(obj, dict) and "url" in obj and "type" in obj and "id" in obj
 
 
-class Sourceable(TypedDict):
+class Sourceable(TypedDict, total=False):
     id: str
     title: str
     source: Source
-    cover: NotRequired[str]
-    cover_data: NotRequired[bytes]
+    cover: str
+    cover_data: bytes
 
 
 def is_sourceable(obj: object) -> bool:
@@ -59,7 +63,7 @@ ArtistList = dict[str, Artist]
 VARIOUS_ARTISTS: Artist = {"id": "VARIOUS", "name": "Various Artists"}
 
 
-class Album(Sourceable):
+class Album(Sourceable, total=False):
     playlist_id: str
     type: str
     year: int
@@ -69,37 +73,37 @@ class Album(Sourceable):
     compilation: bool
 
 
-class Song(Sourceable):
+class Song(Sourceable, total=False):
     duration: int
     year: int
     type: SongType
     artists: list[Artist]
-    genre: NotRequired[str]
-    release_date: NotRequired[str]
-    disc: NotRequired[int]
-    disc_total: NotRequired[int]
-    lyrics: NotRequired[str]
-    lyrics_source: NotRequired[str]
-    index: NotRequired[int]
-    explicit: NotRequired[bool]
-    album: NotRequired[Album]
-    playlist: NotRequired[dict]
-    playlist_index: NotRequired[int]
-    metadataFull: NotRequired[bool]
+    genre: str
+    release_date: str
+    disc: int
+    disc_total: int
+    lyrics: str
+    lyrics_source: str
+    index: int
+    explicit: bool
+    album: Album
+    playlist: "PlayList"
+    playlist_index: int
+    metadataFull: bool
 
 
 SongList = dict[str, Song]
 
 
-class AlbumList(Album):
+class AlbumList(Album, total=False):
     songs: SongList
 
 
-class PlayList(Sourceable):
+class PlayList(Sourceable, total=False):
     authors: list[Artist]
     year: int
     duration: int
     total: int
     visibility: str
     description: str
-    songs: list[Song]
+    songs: SongList

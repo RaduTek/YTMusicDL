@@ -188,3 +188,9 @@ def test_windows_filenames_paths(album, title, expected, song, config):
     song["album"]["title"] = album
     song["title"] = title
     assert parse_template("{album_title}/{song_title}.{ext}", song, config) == expected
+
+
+def test_playlist_authors(song, config):
+    song["playlist"] = {"authors": [{"name": "A", "id": "a"}, {"name": "B", "id": "b"}]}
+    template = "{playlist_author} {playlist_authors} {playlist_title}.{ext}"
+    assert parse_template(template, song, config) == "A A; B Unknown.m4a"

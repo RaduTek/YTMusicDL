@@ -1,9 +1,10 @@
 import logging
 import sys
-from pathlib import Path
-from typing import cast
-from ytmusicdl.config import Config
 from importlib.metadata import version
+from pathlib import Path
+from typing import Any, cast
+
+from ytmusicdl.config import Config
 
 STATUS_LEVEL_NUM = 25
 SUCCESS_LEVEL_NUM = 35
@@ -13,14 +14,16 @@ class CustomLogger(logging.getLoggerClass()):
     STATUS = STATUS_LEVEL_NUM
     SUCCESS = SUCCESS_LEVEL_NUM
 
-    def status(self, msg: object, *args: object, **kwargs: object) -> None:
+    counting_handler: "CountingHandler"
+
+    def status(self, msg: object, *args: object, **kwargs: Any) -> None:
         """
         Log 'msg % args' with severity 'STATUS'.
         """
         if self.isEnabledFor(self.STATUS):
             self._log(self.STATUS, msg, args, **kwargs)
 
-    def success(self, msg: object, *args: object, **kwargs: object) -> None:
+    def success(self, msg: object, *args: object, **kwargs: Any) -> None:
         """
         Log 'msg % args' with severity 'SUCCESS'.
         """
@@ -75,21 +78,17 @@ class CountingHandler(logging.Handler):
         super().__init__()
         self.error_count = 0
         self.warning_count = 0
-        self.success_count = 0
 
     def emit(self, record):
         if record.levelno == logging.ERROR:
             self.error_count += 1
         elif record.levelno == logging.WARNING:
             self.warning_count += 1
-        elif record.levelno == CustomLogger.SUCCESS:
-            self.success_count += 1
 
     def reset_counts(self):
-        """Reset the counts for errors, warnings, and successes."""
+        """Reset the counts for errors and warnings."""
         self.error_count = 0
         self.warning_count = 0
-        self.success_count = 0
 
 
 def init_logger(config: Config) -> CustomLogger:
@@ -136,11 +135,11 @@ def init_logger(config: Config) -> CustomLogger:
 
 def get_logger() -> CustomLogger:
     """Get the logger instance for YTMusicDL."""
-    return logging.getLogger("YTMusicDL")
+    return cast(CustomLogger, logging.getLogger("YTMusicDL"))
 
 
-def print_stats(print_success: bool = True):
-    """Print the statistics of the logger."""
+def print_stats(success_count: int, print_success: bool = True):
+    """Print the number of downloaded songs, and the errors and warnings logged."""
 
     log = get_logger()
 
@@ -150,12 +149,11 @@ def print_stats(print_success: bool = True):
 
     counting_handler = cast(CountingHandler, log.counting_handler)
 
-    success_count = counting_handler.success_count
     error_count = counting_handler.error_count
     warning_count = counting_handler.warning_count
 
     message = (
-        f"Downloaded {success_count} songs "
+        f"Downloaded {success_count} song{'s' if success_count != 1 else ''} "
         if success_count > 0
         else "Nothing was downloaded "
     )

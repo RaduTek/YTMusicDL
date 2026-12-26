@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import cast
+
 from ytmusicdl.archive import ArchivePlayListExtended, ArchiveSong
 
 

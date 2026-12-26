@@ -1,14 +1,15 @@
-import requests
 from io import BytesIO
+from typing import Any, cast
+
+import requests
 from PIL import Image
 from yt_dlp import YoutubeDL
-from ytmusicdl.types import Song, Sourceable
-from ytmusicdl.config import Config
-from ytmusicdl.logger import get_logger
-from ytmusicdl.types import AudioFormat, AudioQuality
+
 import ytmusicdl.url as url
 import ytmusicdl.utils as utils
-
+from ytmusicdl.config import Config
+from ytmusicdl.logger import get_logger
+from ytmusicdl.types import AudioFormat, AudioQuality, Song, Sourceable
 
 ytdlp_format_map: dict[AudioFormat, dict[AudioQuality, str]] = {
     "opus": {
@@ -83,7 +84,7 @@ class Downloader:
 
         ytdlp_opts = self.generate_ytdlp_opts(output_path)
 
-        with YoutubeDL(ytdlp_opts) as ytdlp:
+        with YoutubeDL(cast(Any, ytdlp_opts)) as ytdlp:
             status = ytdlp.download([song["source"]["url"]])
             if status != 0:
                 self.log.error(f"Failed to download {song['title']}")
@@ -139,9 +140,9 @@ class Downloader:
             "skip_download": True,
         }
 
-        with YoutubeDL(ytdlp_opts) as ydl:
-            info = ydl.extract_info(playlist_url, download=False)
-            if type(info) == dict and "entries" in info:
+        with YoutubeDL(cast(Any, ytdlp_opts)) as ydl:
+            info = cast(dict | None, ydl.extract_info(playlist_url, download=False))
+            if isinstance(info, dict) and "entries" in info:
                 entries = info["entries"]
                 videos = []
 

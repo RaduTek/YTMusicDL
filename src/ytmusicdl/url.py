@@ -1,6 +1,6 @@
-from urllib.parse import urlparse, parse_qs
-from ytmusicdl.types import Source, UrlType
+from urllib.parse import parse_qs, urlparse
 
+from ytmusicdl.types import Source, UrlType
 
 valid_netlocs = [
     "music.youtube.com",
@@ -102,7 +102,7 @@ def parse_source(source: str) -> Source:
 
 def get_source(source: str | Source, source_type: UrlType | None = None) -> Source:
     """Get a source from an ID, URL or Source"""
-    if type(source) is str:
+    if isinstance(source, str):
         source = parse_source(source)
 
     if source_type and source["type"] != source_type:

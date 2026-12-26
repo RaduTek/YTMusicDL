@@ -1,7 +1,9 @@
 import re
 import time
 import unicodedata
+
 import requests
+
 from ytmusicdl.logger import get_logger
 from ytmusicdl.types import Album, Song
 

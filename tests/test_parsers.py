@@ -183,6 +183,13 @@ def test_album_list_includes_songs(parser):
     assert song["source"]["url"] == "https://music.youtube.com/watch?v=vid1"
 
 
+def test_playlist_author_and_visibility(parser):
+    author = {"name": "Me", "id": "UC1"}
+    playlist = parser.parse_playlist_data(make_playlist(author=author, privacy="PUBLIC"))
+    assert playlist["authors"] == [author]
+    assert playlist["visibility"] == "Public"
+
+
 def test_playlist_includes_songs(parser):
     playlist = parser.parse_playlist_data(make_playlist())
     assert playlist["id"] == "PL1"

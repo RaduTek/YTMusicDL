@@ -5,9 +5,20 @@ import traceback
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
+
 from ytmusicapi import YTMusic
+
+import ytmusicdl.url as url
+import ytmusicdl.utils as utils
+from ytmusicdl.archive import Archive, playlist_to_archive
+from ytmusicdl.config import Config
 from ytmusicdl.download import Downloader
 from ytmusicdl.downloads import Download, parse_downloads
+from ytmusicdl.itunes import ITunesLookup
+from ytmusicdl.logger import CustomLogger, init_logger, print_stats, print_versions
+from ytmusicdl.m3ufile import write_playlist_file
+from ytmusicdl.metadata import embed_metadata
 from ytmusicdl.parsers import Parser
 from ytmusicdl.presets import fill_presets
 from ytmusicdl.template import (
@@ -16,15 +27,22 @@ from ytmusicdl.template import (
     sanitize_path,
     sanitize_value,
 )
-import ytmusicdl.url as url
-import ytmusicdl.utils as utils
-from ytmusicdl.logger import init_logger, CustomLogger, print_stats, print_versions
-from ytmusicdl.types import *
-from ytmusicdl.config import Config
-from ytmusicdl.itunes import ITunesLookup
-from ytmusicdl.metadata import embed_metadata
-from ytmusicdl.archive import Archive, playlist_to_archive
-from ytmusicdl.m3ufile import write_playlist_file
+from ytmusicdl.types import (
+    VARIOUS_ARTISTS,
+    Album,
+    AlbumList,
+    Artist,
+    ArtistRelease,
+    PlayList,
+    Song,
+    Source,
+    artist_releases,
+    is_sourceable,
+)
+
+
+class DownloadLimitReached(Exception):
+    """Raised instead of downloading a song when the download limit is reached"""
 
 
 class YTMusicDL:
@@ -38,6 +56,7 @@ class YTMusicDL:
     ytmusic_auth: YTMusic | None = None
     print_complete_message: bool = True
     base_path: Path = Path(".")
+    download_count: int = 0
 
     # Components
     parser: Parser
@@ -87,8 +106,10 @@ class YTMusicDL:
         self.itunes = ITunesLookup()
 
         if self.config.archive_file:
-            self.archive = Archive(self.config.archive_file)
-            self.log.debug(f"Archive file: {self.config.archive_file}")
+            # Absolute paths are not affected by the base path
+            archive_file = self.base_path / self.config.archive_file
+            self.archive = Archive(archive_file)
+            self.log.debug(f"Archive file: {archive_file}")
 
     @contextmanager
     def _use_download_config(self, download: Download | None):
@@ -136,7 +157,7 @@ class YTMusicDL:
         )
 
         if len(results) > 0:
-            if album == None:
+            if album is None:
                 # No album ID provided, return the first result
                 return results[0]["videoId"]
 
@@ -235,7 +256,7 @@ class YTMusicDL:
                 # Use authenticated YTMusic instance if available
                 # So we get songs instead of music videos in album playlist (if the auth account has Premium)
                 self.log.debug(
-                    f"Using authenticated YTMusic instance to get album data..."
+                    "Using authenticated YTMusic instance to get album data..."
                 )
                 self.last_raw_data = data = self.ytmusic_auth.get_album(browse_id)
             else:
@@ -283,7 +304,7 @@ class YTMusicDL:
 
         self.last_raw_data = data = self.ytmusic.get_watch_playlist(id, limit=2)
 
-        if not data or "tracks" not in data or type(data["tracks"]) != list or len(data["tracks"]) == 0:
+        if not data or "tracks" not in data or not isinstance(data["tracks"], list) or len(data["tracks"]) == 0:
             raise ValueError(f"Could not find song info for source: {source}")
 
         song = self.parser.parse_track_song(data["tracks"][0])
@@ -396,7 +417,7 @@ class YTMusicDL:
     def download_song(self, song: Song | Source | str) -> str:
         """Download a song from a source to the output path"""
 
-        if not is_source(song):
+        if isinstance(song, str):
             song = url.get_source(song)
 
         if self.archive and self.archive.song_exists(song["id"]):
@@ -407,12 +428,19 @@ class YTMusicDL:
                 )
             return song_archived["file"]
 
-        if not is_sourceable(song):
+        limit = self.config.download_limit
+        if limit and self.download_count >= limit:
+            raise DownloadLimitReached(f"Download limit reached ({limit}).")
+
+        if is_sourceable(song):
+            song = cast(Song, song)
+        else:
             self.log.status("Loading song info...")
+            source = cast(Source, song)
             if self.config.song_full_metadata:
-                song = self.get_song_with_album(song)
+                song = self.get_song_with_album(source)
             else:
-                song = self.get_song_info(song)
+                song = self.get_song_info(source)
 
         if self.config.song_full_metadata and not song.get("metadataFull", False):
             song_extra = self.get_song_with_album(song["source"])
@@ -493,6 +521,7 @@ class YTMusicDL:
                 file_path=output_file,
             )
 
+        self.download_count += 1
         self.log.success(f"Downloaded {utils.sourceable_str(song)}")
 
         self._cooldown()
@@ -511,7 +540,7 @@ class YTMusicDL:
         try:
             self.last_raw_data = artist = self.ytmusic.get_artist(source["id"])
         except KeyError:
-            raise ValueError(f"'{source['id']}' is not a YouTube Music artist.")
+            raise ValueError(f"'{source['id']}' is not a YouTube Music artist.") from None
 
         releases = {}
 
@@ -553,7 +582,7 @@ class YTMusicDL:
                         album_titles |= self.download_album(album_id)
                     else:
                         self.download_album(album_id, skip_titles=album_titles)
-                except KeyboardInterrupt:
+                except (KeyboardInterrupt, DownloadLimitReached):
                     raise
                 except Exception as e:
                     self.log.error(f"Failed to download release: {album_id}\n{e}")
@@ -570,7 +599,10 @@ class YTMusicDL:
         """Download all songs in an album, except for songs in skip_titles\n
         Returns the titles of the songs that are now available, in lower case"""
 
-        if not isinstance(album, dict) or "title" not in album:
+        if isinstance(album, dict) and "title" in album:
+            album = cast(AlbumList, album)
+        else:
+            album = cast(Source | str, album)
             try:
                 source = url.get_source(album, "album")
             except ValueError:
@@ -579,7 +611,7 @@ class YTMusicDL:
                 except ValueError:
                     raise ValueError(
                         f"Invalid source type for album: {album}. Expected 'album' or 'playlist'."
-                    )
+                    ) from None
 
             self.log.status("Loading album info...")
             album = self.get_album_list(source)
@@ -609,11 +641,11 @@ class YTMusicDL:
                 dl_song["album"] = album
                 self.download_song(dl_song)
                 titles.add(song["title"].casefold())
-            except KeyboardInterrupt:
+            except (KeyboardInterrupt, DownloadLimitReached):
                 raise
             except Exception as e:
                 self.log.error(
-                    f"Failed to download song: {utils.sourceable_str(dl_song)}"
+                    f"Failed to download song: {utils.sourceable_str(song)}"
                 )
                 if "ERROR" not in str(e):
                     self.log.error(e)
@@ -626,15 +658,17 @@ class YTMusicDL:
 
     def download_playlist(self, playlist: PlayList | Source | str):
         """Download all songs in a playlist"""
-        if not isinstance(playlist, dict) or "title" not in playlist:
-            source = url.get_source(playlist, "playlist")
+        if isinstance(playlist, dict) and "title" in playlist:
+            playlist = cast(PlayList, playlist)
+        else:
+            source = url.get_source(cast(Source | str, playlist), "playlist")
 
-            self.log.status(f"Loading playlist info...")
+            self.log.status("Loading playlist info...")
             playlist = self.get_playlist_info(source)
 
         songs = dict(playlist["songs"]).values()
         downloaded = {}
-        cancel_after = False
+        cancel_after = None
 
         self._cooldown()
 
@@ -652,10 +686,15 @@ class YTMusicDL:
                 file = self.download_song(dl_song)
 
                 downloaded[dl_song["id"]] = file
-            except KeyboardInterrupt:
+            except KeyboardInterrupt as e:
                 self.log.warning("Download interrupted by user.")
-                cancel_after = True
+                cancel_after = e
                 break
+            except DownloadLimitReached as e:
+                # Songs that are already in the archive still belong in the playlist
+                cancel_after = e
+                if not self.archive:
+                    break
             except Exception as e:
                 self.log.error(
                     f"Failed to download song: {utils.sourceable_str(song)}\n{e}"
@@ -671,9 +710,12 @@ class YTMusicDL:
             self.config,
         )
 
-        # The rest of the songs are not known after an interruption, so a playlist
-        # that was already saved must not be replaced with a shorter one
-        keep_existing = cancel_after and (
+        # The rest of the songs are not known if the download stopped early, so a
+        # playlist that was already saved must not be replaced with a shorter one
+        is_incomplete = isinstance(cancel_after, KeyboardInterrupt) or (
+            cancel_after and not self.archive
+        )
+        keep_existing = is_incomplete and (
             (self.base_path / playlist_file).exists()
             or (self.archive and self.archive.playlist_exists(playlist["id"]))
         )
@@ -711,10 +753,10 @@ class YTMusicDL:
                 else:
                     self.log.info("Playlist file is already up to date.")
 
-        self.log.success(f"Downloaded playlist: {utils.sourceable_str(playlist)}")
-
         if cancel_after:
-            raise KeyboardInterrupt()
+            raise cancel_after
+
+        self.log.success(f"Downloaded playlist: {utils.sourceable_str(playlist)}")
 
     def download_library_songs(self):
         """Download all songs from the user's library"""
@@ -777,7 +819,7 @@ class YTMusicDL:
             for source in sources:
                 try:
                     self.download(source)
-                except KeyboardInterrupt:
+                except (KeyboardInterrupt, DownloadLimitReached):
                     raise
                 except Exception as e:
                     self.log.error(f"Failed to download source: {source}\n{e}")
@@ -785,5 +827,7 @@ class YTMusicDL:
                     continue
         except KeyboardInterrupt:
             self.log.warning("Download interrupted by user.")
+        except DownloadLimitReached as e:
+            self.log.info(str(e))
 
-        print_stats(print_success=len(sources) > 1)
+        print_stats(self.download_count, print_success=len(sources) > 1)

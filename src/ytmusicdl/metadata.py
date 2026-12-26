@@ -1,13 +1,14 @@
 import base64
 from io import BytesIO
-from PIL import Image
-from ytmusicdl.types import Artist, Song
-from ytmusicdl.config import Config
+
 from mutagen.flac import Picture
 from mutagen.id3 import PictureType
 from mutagen.mp4 import MP4, MP4Cover
 from mutagen.oggopus import OggOpus
+from PIL import Image
 
+from ytmusicdl.config import Config
+from ytmusicdl.types import Artist, Song
 
 # Value of the iTunes content advisory tag for explicit tracks
 ITUNES_EXPLICIT = 1

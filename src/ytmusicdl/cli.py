@@ -1,6 +1,8 @@
 import argparse
 import sys
 from pathlib import Path
+from typing import NoReturn
+
 from ytmusicdl import YTMusicDL
 from ytmusicdl.config import Config
 from ytmusicdl.types import audio_formats, audio_qualities, cover_formats
@@ -10,7 +12,7 @@ def _format_error(message: str) -> str:
     return f"❌ {message}"
 
 
-def _print_error(message: str):
+def _print_error(message: str) -> NoReturn:
     """Print an error message to stderr."""
     sys.stderr.write(f"{_format_error(message)}\n")
     sys.exit(1)
@@ -152,6 +154,18 @@ def main():
         type=str,
         metavar="BROWSER",
         help="Browser to extract cookies from (used for yt-dlp audio download - check yt-dlp documentation for more info)",
+    )
+    parser.add_argument(
+        "--download-limit",
+        type=int,
+        metavar="COUNT",
+        help="Stop after downloading this many new songs (default: no limit)",
+    )
+    parser.add_argument(
+        "--playlist-limit",
+        type=int,
+        metavar="COUNT",
+        help=f"Only get this many songs from the start of each playlist (default: {config.playlist_limit})",
     )
     parser.add_argument(
         "--skip-download",

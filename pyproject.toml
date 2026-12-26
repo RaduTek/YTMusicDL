@@ -17,6 +17,7 @@ dependencies = [
     "ytmusicapi>=1.12.5",
     "mutagen>=1.48.1",
     "pillow>=13.0.0",
+    "requests>=2.32",
 ]
 
 [project.urls]
@@ -27,10 +28,19 @@ Issues = "https://github.com/RaduTek/YTMusicDL/issues"
 ytmusicdl = "ytmusicdl.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "pytest-cov>=6.0", "ruff>=0.14", "pyright>=1.1.400"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff.lint]
+# Likely bugs, unused or outdated code, and import order
+select = ["E4", "E7", "E9", "F", "B", "UP", "I"]
+
+[tool.pyright]
+include = ["src"]
+# Which keys songs and albums have depends on where their data is from
+reportTypedDictNotRequiredAccess = false
 
 [build-system]
 requires = ["hatchling"]

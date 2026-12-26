@@ -5,8 +5,14 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from types import NoneType, UnionType
 from typing import Any, Literal, get_args, get_origin
-from ytmusicdl.types import ArtistRelease, AudioFormat, AudioQuality, CoverFormat
 
+from ytmusicdl.types import (
+    ArtistRelease,
+    AudioFormat,
+    AudioQuality,
+    CoverFormat,
+    LibraryOrder,
+)
 
 # Tags that can be set to a fixed value with the metadata option
 METADATA_KEYS = {"genre", "album", "album_artist"}
@@ -100,19 +106,16 @@ class Config:
     genre_map: dict = field(default_factory=dict)
     # Look up release dates, disc numbers and missing albums on iTunes
     itunes_lookup: bool = True
-    write_cover: bool = False
-    write_lyrics: bool = False
     write_playlist_file: bool = True
-    no_lyrics: bool = False
     skip_existing: bool = True
     skip_download: bool = False
+    # Number of new songs to download in a run, 0 for no limit
     download_limit: int = 0
     playlist_limit: int = 5000
     verbose: bool = False
     emojis: bool = True
     log: str | None = None
     log_verbose: bool = True
-    failed_download_threshold: int = 0
     cooldown_duration: int = 0
 
     song_full_metadata: bool = True
@@ -124,13 +127,11 @@ class Config:
 
     album_song_instead_of_video: bool = True
     artist_separator: str = "; "
-    filename_separator: str = ", "
     filename_sanitize_placeholder: str = "_"
     # Simplify file names for Windows, see filenames.py
     windows_filenames: bool = False
 
-    library_limit: int = 250
-    library_order: str = "recently_added"
+    library_order: LibraryOrder = "recently_added"
     library_songs_limit: int = 5000
 
     supress_ytdlp_output: bool = True
@@ -206,12 +207,12 @@ class Config:
             try:
                 options = tomllib.loads(content)
             except tomllib.TOMLDecodeError as e:
-                raise ValueError(f"Invalid TOML format in {config_file}:\n{e}")
+                raise ValueError(f"Invalid TOML format in {config_file}:\n{e}") from None
         else:
             try:
                 options = json.loads(content)
             except json.JSONDecodeError as e:
-                raise ValueError(f"Invalid JSON format in {config_file}:\n{e}")
+                raise ValueError(f"Invalid JSON format in {config_file}:\n{e}") from None
 
         if not isinstance(options, dict):
             raise ValueError(f"{config_file} must contain a JSON object.")
@@ -221,7 +222,7 @@ class Config:
             updated.update(**options)
             updated.validate()
         except ValueError as e:
-            raise ValueError(f"Invalid configuration options in {config_file}:\n{e}")
+            raise ValueError(f"Invalid configuration options in {config_file}:\n{e}") from None
 
         self.update(**options)
 
@@ -266,6 +267,12 @@ class Config:
 Use --cookies-file or --cookies-from-browser options. \
 Refer to yt-dlp documentation for more info."""
             )
+
+        if self.download_limit < 0:
+            raise ValueError("Download limit must be 0 or higher.")
+
+        if self.playlist_limit < 1:
+            raise ValueError("Playlist limit must be 1 or higher.")
 
         if self.cover_size < 50:
             raise ValueError("Cover size must be a positive integer >= 50.")

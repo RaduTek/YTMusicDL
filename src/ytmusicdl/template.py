@@ -1,9 +1,10 @@
 import re
-from difflib import get_close_matches
 from datetime import datetime
-from ytmusicdl.types import *
+from difflib import get_close_matches
+
 from ytmusicdl.config import Config
 from ytmusicdl.filenames import simplify_path, simplify_value
+from ytmusicdl.types import Song
 
 # Keys that can be used in templates, not all are available for every song
 TEMPLATE_KEYS = {
@@ -75,7 +76,7 @@ def get_template_key(key: str, song: Song, config: Config) -> str:
         return str(song[key])
 
     elif key.startswith("album_"):
-        if not "album" in song:
+        if "album" not in song:
             raise KeyError("Album data not available")
         key = key[6:]
 
@@ -89,9 +90,16 @@ def get_template_key(key: str, song: Song, config: Config) -> str:
         return str(song["album"][key])
 
     elif key.startswith("playlist_"):
-        if not "playlist" in song:
+        if "playlist" not in song:
             raise KeyError("Playlist data not available")
         key = key[9:]
+
+        if key == "author":
+            return song["playlist"]["authors"][0]["name"]
+        elif key == "authors":
+            return config.artist_separator.join(
+                [author["name"] for author in song["playlist"]["authors"]]
+            )
 
         return str(song["playlist"][key])
 

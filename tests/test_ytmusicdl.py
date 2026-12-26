@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from ytmusicdl import ytmusicdl
@@ -394,3 +396,73 @@ def test_interrupted_download_keeps_playlist(monkeypatch, tmp_path, use_archive)
     interrupt_at = None
     download("new", "a", "b")
     assert file.read_text() == complete.replace("#EXTM3U\n", "#EXTM3U\n#EXTINF:10,new\nnew\n")
+
+
+@pytest.fixture
+def limited_client(monkeypatch, tmp_path):
+    """Create clients that can download playlists, without getting any audio"""
+
+    def create(**options):
+        ytmdl = ytmusicdl.YTMusicDL(
+            Config(
+                base_path=str(tmp_path),
+                output_template="{song_title}.{ext}",
+                song_full_metadata=False,
+                itunes_lookup=False,
+                genre_lookup=False,
+                **options,
+            )
+        )
+
+        def download_audio(self, song, path):
+            Path(path).touch()
+
+        def get_playlist_info(source):
+            ids = {"PLa": ["a", "b", "c"], "PLb": ["d"]}[source["id"]]
+            songs = {
+                id: {"id": id, "title": id, "source": {}, "artists": [], "duration": 1}
+                for id in ids
+            }
+            return {
+                **{"id": source["id"], "title": source["id"]},
+                **{"source": source, "songs": songs},
+            }
+
+        monkeypatch.setattr(ytmusicdl.Downloader, "download_audio", download_audio)
+        monkeypatch.setattr(ytmusicdl, "embed_metadata", lambda *args: None)
+        monkeypatch.setattr(ytmdl, "get_playlist_info", get_playlist_info)
+        return ytmdl
+
+    return create
+
+
+def playlist_songs(file: Path) -> list[str]:
+    return [line for line in file.read_text().splitlines() if line[0] != "#"]
+
+
+def test_summary_only_counts_songs(limited_client, capsys):
+    limited_client(download_limit=1).download_many(["PLa", "PLb"])
+    assert "Downloaded 1 song." in capsys.readouterr().err
+
+
+def test_download_limit_continues_in_next_run(limited_client, tmp_path):
+    options = {"download_limit": 2, "archive_file": "archive.json"}
+
+    limited_client(**options).download_many(["PLa", "PLb"])
+    # The archive is relative to the base path
+    assert (tmp_path / "archive.json").exists()
+    assert {file.name for file in tmp_path.glob("*.m4a")} == {"a.m4a", "b.m4a"}
+    assert playlist_songs(tmp_path / "PLa.m3u") == ["a.m4a", "b.m4a"]
+    assert not (tmp_path / "PLb.m3u").exists()
+
+    # Songs that were already downloaded don't count
+    limited_client(**options).download_many(["PLa", "PLb"])
+    assert playlist_songs(tmp_path / "PLa.m3u") == ["a.m4a", "b.m4a", "c.m4a"]
+    assert playlist_songs(tmp_path / "PLb.m3u") == ["d.m4a"]
+
+
+def test_download_limit_keeps_playlist_without_archive(limited_client, tmp_path):
+    (tmp_path / "PLa.m3u").write_text("existing")
+    limited_client(download_limit=1).download_many(["PLa"])
+    assert (tmp_path / "a.m4a").exists() and not (tmp_path / "b.m4a").exists()
+    assert (tmp_path / "PLa.m3u").read_text() == "existing"

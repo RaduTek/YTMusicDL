@@ -1,17 +1,28 @@
-from logging import getLogger
-from ytmusicdl.types import *
-from ytmusicdl.config import Config
-import re
 import random
-import ytmusicdl.utils as utils
+import re
+from typing import cast
+
 import ytmusicdl.url as url
+import ytmusicdl.utils as utils
+from ytmusicdl.config import Config
+from ytmusicdl.logger import get_logger
+from ytmusicdl.types import (
+    VARIOUS_ARTISTS,
+    Album,
+    AlbumList,
+    Artist,
+    PlayList,
+    Song,
+    SongList,
+    song_types,
+)
 
 
 class Parser:
     """Base class for parsers"""
 
-    log = getLogger("YTMusicDL")
-    config: Config = None
+    log = get_logger()
+    config: Config
     random = random.Random()
 
     def __init__(self, config: Config):
@@ -37,12 +48,7 @@ class Parser:
 
     def parse_artist(self, data: dict) -> Artist:
         """Parse an artist from a YouTube Music track response"""
-        artist = Artist()
-
-        artist["name"] = data["name"]
-        artist["id"] = data["id"]
-
-        return artist
+        return Artist(name=data["name"], id=data["id"])
 
     def parse_artists(self, data: list[dict]) -> list[Artist]:
         """Parse a list of artists from a YouTube Music track response"""
@@ -92,7 +98,7 @@ class Parser:
         """Parse a song from a YouTube Music response"""
         song = Song()
 
-        song["id"] = data.get("videoId", None)
+        song["id"] = data.get("videoId") or ""
         song["title"] = data.get("title", "Unknown Title")
 
         if not song["id"]:
@@ -135,7 +141,7 @@ class Parser:
             # Available in watch playlist
             song["year"] = data["year"]
 
-        if "album" in data and type(data["album"]) == dict:
+        if "album" in data and isinstance(data["album"], dict):
             # Available in watch playlist
             # On album tracks, it is a string, we ignore it
             song["album"] = self.parse_wp_track_album(data["album"])
@@ -190,11 +196,11 @@ class Parser:
 
         return album_list
 
-    def find_song_in_albumlist(self, song: Song, album: AlbumList = None) -> int:
+    def find_song_in_albumlist(self, song: Song, album: AlbumList | None = None) -> int:
         """Search for a song in album list to find it's index, and update ID in album if necessary"""
 
         if not album:
-            album = song["album"]
+            album = cast(AlbumList, song["album"])
 
         for id, s in album["songs"].items():
             if song["title"].lower() == s["title"].lower():
@@ -224,6 +230,10 @@ class Parser:
         playlist["duration"] = data["duration_seconds"]
         playlist["total"] = data["trackCount"]
         playlist["cover"] = self.parse_cover_art(data["thumbnails"])
+        if data.get("author"):
+            playlist["authors"] = [self.parse_artist(data["author"])]
+        if data.get("privacy"):
+            playlist["visibility"] = data["privacy"].capitalize()
         playlist["songs"] = SongList()
 
         # Parse song list
@@ -234,7 +244,7 @@ class Parser:
                     song["source"] = url.get_source(song["id"])
                     playlist["songs"][song["id"]] = song
                 except Exception as e:
-                    song_txt = f"unknown song"
+                    song_txt = "unknown song"
                     if "title" in song_data:
                         song_txt = f"'{song_data["title"]}'"
                     if "videoId" in song_data:

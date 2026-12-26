@@ -1,5 +1,5 @@
 from ytmusicdl.config import Config
-from ytmusicdl.types import *
+from ytmusicdl.types import Song, Sourceable
 
 
 def sourceable_str(sourceable: Sourceable) -> str:

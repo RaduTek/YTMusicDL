@@ -1,6 +1,7 @@
 import json
-from ytmusicdl.config import Config
+
 from ytmusicdl import YTMusicDL
+from ytmusicdl.config import Config
 
 conf = Config(format="m4a")
 
