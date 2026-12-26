@@ -52,17 +52,19 @@ def _iso_parse(date_str: str) -> datetime:
 def playlist_to_archive(
     playlist: PlayList, songs_files: dict[str, str], playlist_file: str
 ) -> ArchivePlayListExtended:
-    """Convert a PlayList object to an ArchivePlayList dictionary."""
+    """Convert a PlayList object to an ArchivePlayList dictionary.
+    Only includes songs that have a file."""
 
     songs = songs_files.keys()
     songs_data: list[ArchiveSong] = [
         {
             "title": song["title"],
             "duration": song["duration"],
-            "file": songs_files.get(song["id"], ""),
+            "file": songs_files[song["id"]],
             "downloaded": _iso_now(),
         }
         for song in playlist["songs"].values()
+        if song["id"] in songs_files
     ]
 
     return ArchivePlayListExtended(

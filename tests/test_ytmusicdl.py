@@ -344,3 +344,53 @@ def test_missing_album_is_used_for_file_name(monkeypatch, tmp_path, options, exp
     song = {**song, "url": "x", "type": "audio", "source": {}}
     path = ytmdl.download_song(song)
     assert path == str(tmp_path / expected)
+
+
+@pytest.mark.parametrize("use_archive", [True, False])
+def test_interrupted_download_keeps_playlist(monkeypatch, tmp_path, use_archive):
+    archive_file = str(tmp_path / "archive.json") if use_archive else None
+    ytmdl = ytmusicdl.YTMusicDL(
+        Config(base_path=str(tmp_path), archive_file=archive_file)
+    )
+    file = tmp_path / "Title.m3u"
+    interrupt_at = None
+
+    def download(*ids):
+        songs = {id: {"id": id, "title": id, "duration": 10} for id in ids}
+        source = {"id": "PLa", "type": "playlist", "url": "x"}
+        ytmdl.download_playlist(
+            {"id": "PLa", "title": "Title", "source": source, "songs": songs}
+        )
+
+    def download_song(song):
+        if song["id"] == interrupt_at:
+            raise KeyboardInterrupt()
+        if ytmdl.archive:
+            ytmdl.archive.add_song(
+                song["id"], song["id"], 10, song["id"], exception_on_exists=False
+            )
+        return song["id"]
+
+    monkeypatch.setattr(ytmdl, "download_song", download_song)
+
+    # Without an existing playlist, the songs that were downloaded are saved
+    interrupt_at = "b"
+    with pytest.raises(KeyboardInterrupt):
+        download("a", "b")
+    assert file.read_text() == "#EXTM3U\n#EXTINF:10,a\na\n"
+
+    interrupt_at = None
+    download("a", "b")
+    complete = file.read_text()
+
+    interrupt_at = "a"
+    with pytest.raises(KeyboardInterrupt):
+        download("new", "a", "b")
+    assert file.read_text() == complete
+    if use_archive:
+        assert ytmdl.archive.get_playlist("PLa")["songs"] == ["a", "b"]
+
+    # The next full download adds the new song
+    interrupt_at = None
+    download("new", "a", "b")
+    assert file.read_text() == complete.replace("#EXTM3U\n", "#EXTM3U\n#EXTINF:10,new\nnew\n")

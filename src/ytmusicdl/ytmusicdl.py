@@ -653,9 +653,7 @@ class YTMusicDL:
 
                 downloaded[dl_song["id"]] = file
             except KeyboardInterrupt:
-                self.log.warning(
-                    "Download interrupted by user. Saving playlist state..."
-                )
+                self.log.warning("Download interrupted by user.")
                 cancel_after = True
                 break
             except Exception as e:
@@ -673,7 +671,16 @@ class YTMusicDL:
             self.config,
         )
 
-        if self.archive:
+        # The rest of the songs are not known after an interruption, so a playlist
+        # that was already saved must not be replaced with a shorter one
+        keep_existing = cancel_after and (
+            (self.base_path / playlist_file).exists()
+            or (self.archive and self.archive.playlist_exists(playlist["id"]))
+        )
+        if keep_existing:
+            self.log.info("Keeping the playlist as it was before this download.")
+
+        if self.archive and not keep_existing:
             self.archive.add_playlist(
                 playlist_id=playlist["id"],
                 title=playlist["title"],
@@ -682,7 +689,7 @@ class YTMusicDL:
             )
 
         # Write the playlist file
-        if self.config.write_playlist_file and downloaded:
+        if self.config.write_playlist_file and downloaded and not keep_existing:
             self.log.status("Writing playlist file...")
             try:
                 archive_playlist = None
@@ -694,12 +701,15 @@ class YTMusicDL:
                     archive_playlist = playlist_to_archive(
                         playlist, downloaded, playlist_file
                     )
-                write_playlist_file(self.base_path, archive_playlist)
+                written = write_playlist_file(self.base_path, archive_playlist)
             except Exception as e:
                 self.log.error(f"Failed to write playlist file: {e}")
                 self.log.debug(traceback.format_exc())
             else:
-                self.log.success("Playlist file written successfully.")
+                if written:
+                    self.log.success("Playlist file written successfully.")
+                else:
+                    self.log.info("Playlist file is already up to date.")
 
         self.log.success(f"Downloaded playlist: {utils.sourceable_str(playlist)}")
 
