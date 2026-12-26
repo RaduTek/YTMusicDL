@@ -122,6 +122,8 @@ class Config:
     artist_separator: str = "; "
     filename_separator: str = ", "
     filename_sanitize_placeholder: str = "_"
+    # Simplify file names for Windows, see filenames.py
+    windows_filenames: bool = False
 
     library_limit: int = 250
     library_order: str = "recently_added"

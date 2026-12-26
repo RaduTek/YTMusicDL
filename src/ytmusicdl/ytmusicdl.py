@@ -10,7 +10,12 @@ from ytmusicdl.download import Downloader
 from ytmusicdl.downloads import Download, parse_downloads
 from ytmusicdl.parsers import Parser
 from ytmusicdl.presets import fill_presets
-from ytmusicdl.template import check_template, parse_template, sanitize_value
+from ytmusicdl.template import (
+    check_template,
+    parse_template,
+    sanitize_path,
+    sanitize_value,
+)
 import ytmusicdl.url as url
 import ytmusicdl.utils as utils
 from ytmusicdl.logger import init_logger, CustomLogger, print_stats, print_versions
@@ -650,8 +655,9 @@ class YTMusicDL:
         # The name set for the download overrides the playlist's title
         download = self.downloads.get(playlist["source"]["id"])
         name = (download and download.name) or playlist["title"]
-        playlist_file = (
-            f"{sanitize_value(name, self.config)}.{self.config.playlist_extension}"
+        playlist_file = sanitize_path(
+            f"{sanitize_value(name, self.config)}.{self.config.playlist_extension}",
+            self.config,
         )
 
         if self.archive:

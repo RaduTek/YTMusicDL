@@ -3,6 +3,7 @@ from difflib import get_close_matches
 from datetime import datetime
 from ytmusicdl.types import *
 from ytmusicdl.config import Config
+from ytmusicdl.filenames import simplify_path, simplify_value
 
 # Keys that can be used in templates, not all are available for every song
 TEMPLATE_KEYS = {
@@ -34,8 +35,17 @@ TEMPLATE_KEYS = {
 
 def sanitize_value(value: str, config: Config) -> str:
     """Sanitize a value to be used in a filename"""
+    if config.windows_filenames:
+        # Nothing is left of some values, like titles with only emojis or dots
+        return simplify_value(value) or config.unknown_placeholder
+
     invalid_chars = r'[\/\\:*?"<>|]'
     return re.sub(invalid_chars, config.filename_sanitize_placeholder, value)
+
+
+def sanitize_path(path: str, config: Config) -> str:
+    """Sanitize a relative path that was made from sanitized values"""
+    return simplify_path(path) if config.windows_filenames else path
 
 
 def get_template_key(key: str, song: Song, config: Config) -> str:
@@ -170,4 +180,4 @@ def parse_template(template: str, song: Song, config: Config) -> str:
         return config.unknown_placeholder
 
     pattern = r"\{([^{}]+)\}?"
-    return re.sub(pattern, replace_key, template)
+    return sanitize_path(re.sub(pattern, replace_key, template), config)

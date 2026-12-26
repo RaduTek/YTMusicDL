@@ -117,6 +117,17 @@ Example: `{song_index|+ - }{song_title}.{ext}` will parse to `1 - Song Title.opu
 
 Notice: The output template must end in `.{ext}`, as hard-coding a file extension would cause issues.
 
+### Windows file names
+
+By default, characters that aren't allowed in file names are replaced with `_`. Set `windows_filenames = true` or use `--windows-filenames` to get simpler names that work on Windows:
+
+- `:`, `/`, `\` and `|` are replaced with `-`, while `*`, `?`, `<` and `>` are removed. `Title: Subtitle` becomes `Title - Subtitle`.
+- Accents and special letters are replaced with basic ones, like `Você` with `Voce`. Quotes and dashes are simplified too.
+- Emojis, symbols and invisible characters are removed.
+- Dots at the end of folder names are removed, and names reserved by Windows, like `CON`, get a `_` prefix.
+
+Other alphabets, like Cyrillic or Japanese, are kept. Only file and folder names are changed, not the tags. Songs that are already in the archive keep their current names.
+
 ### Available values for template
 
 - Song related

@@ -149,3 +149,42 @@ def test_fill_presets_rejects_unknown(config):
     config.output_template = "preset:nope"
     with pytest.raises(ValueError, match="Unknown preset key"):
         fill_presets(config)
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("Tudo O Que Você Podia Ser", "Tudo O Que Voce Podia Ser"),
+        ("Forza Horizon 6: Hospital", "Forza Horizon 6 - Hospital"),
+        ("Nu:Tone AC/DC a\\b|c", "Nu-Tone AC-DC a-b-c"),
+        ('Who? *<Me>* "Hi" “Yo” It’s', "Who Me 'Hi' 'Yo' It's"),
+        ("Metrik – Techtonic…", "Metrik - Techtonic..."),
+        ("ÆON Øwn Łódź Straße Știință", "AEON Own Lodz Strasse Stiinta"),
+        ("a\u200bb\u00a0 c\ufeff\td", "ab c d"),
+        ("Fire 🔥 👍🏽 ❤️ 👨‍👩‍👧 🇷🇴 1️⃣ Song™", "Fire 1 Song"),
+        ("Ｆｕｌｌ：Ｗｉｄｔｈ 𝐁𝐨𝐥𝐝", "Full-Width Bold"),
+        # Accents are part of the letters in other alphabets
+        ("Чайковский ガンダム 한국어", "Чайковский ガンダム 한국어"),
+        ("🔥", "Unknown"),
+        ("???", "Unknown"),
+    ],
+)
+def test_windows_filenames_values(value, expected, config):
+    config.windows_filenames = True
+    assert sanitize_value(value, config) == expected
+
+
+@pytest.mark.parametrize(
+    "album, title, expected",
+    [
+        ("S.P.Y.", "Song.", "S.P.Y/Song..m4a"),
+        ("...", "nul", "Unknown/_nul.m4a"),
+        ("Con", "Console", "_Con/Console.m4a"),
+        ("..", "a", "Unknown/a.m4a"),
+    ],
+)
+def test_windows_filenames_paths(album, title, expected, song, config):
+    config.windows_filenames = True
+    song["album"]["title"] = album
+    song["title"] = title
+    assert parse_template("{album_title}/{song_title}.{ext}", song, config) == expected

@@ -90,6 +90,11 @@ def main():
         help="Output file path template (see documentation for format)",
     )
     parser.add_argument(
+        "--windows-filenames",
+        action=argparse.BooleanOptionalAction,
+        help="Simplify file names for Windows, by removing emojis, accents and special characters (default: disabled)",
+    )
+    parser.add_argument(
         "-a",
         "--archive",
         type=str,
