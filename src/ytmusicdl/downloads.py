@@ -54,8 +54,10 @@ def _parse_download(entry: dict, config: Config) -> Download:
         if key not in DOWNLOAD_OPTIONS:
             raise ValueError(f"Unknown option '{key}'.")
 
-    if isinstance(options.get("metadata"), dict):
-        options["metadata"] = {**config.metadata, **options["metadata"]}
+    # These are added to the ones that apply to all downloads
+    for key in ("metadata", "genre_map"):
+        if isinstance(options.get(key), dict):
+            options[key] = {**getattr(config, key), **options[key]}
 
     download_config = replace(config, urls=[], downloads=[], **options)
     download_config.validate()

@@ -119,6 +119,11 @@ def main():
         help="Look up genres on iTunes when no genre is set (default: enabled)",
     )
     parser.add_argument(
+        "--itunes-lookup",
+        action=argparse.BooleanOptionalAction,
+        help="Look up release dates, disc numbers and missing albums on iTunes (default: enabled)",
+    )
+    parser.add_argument(
         "--join-artists",
         action=argparse.BooleanOptionalAction,
         dest="metadata_join_artists",

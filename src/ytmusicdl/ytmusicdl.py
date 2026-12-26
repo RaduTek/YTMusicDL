@@ -21,7 +21,7 @@ import ytmusicdl.utils as utils
 from ytmusicdl.logger import init_logger, CustomLogger, print_stats, print_versions
 from ytmusicdl.types import *
 from ytmusicdl.config import Config
-from ytmusicdl.genres import GenreLookup
+from ytmusicdl.itunes import ITunesLookup
 from ytmusicdl.metadata import embed_metadata
 from ytmusicdl.archive import Archive, playlist_to_archive
 from ytmusicdl.m3ufile import write_playlist_file
@@ -43,7 +43,7 @@ class YTMusicDL:
     parser: Parser
     downloader: Downloader
     downloads: dict[str, Download]
-    genre_lookup: GenreLookup
+    itunes: ITunesLookup
     archive: Archive | None = None
 
     def __init__(self, config: Config | None = None):
@@ -84,7 +84,7 @@ class YTMusicDL:
 
         self.parser = Parser(self.config)
         self.downloader = Downloader(self.config)
-        self.genre_lookup = GenreLookup()
+        self.itunes = ITunesLookup()
 
         if self.config.archive_file:
             self.archive = Archive(self.config.archive_file)
@@ -361,7 +361,10 @@ class YTMusicDL:
         if "genre" in self.config.metadata:
             return self.config.metadata["genre"]
         if self.config.genre_lookup:
-            return self.genre_lookup.find(song)
+            genre = self.itunes.find_genre(song)
+            if genre:
+                genre_map = {k.casefold(): v for k, v in self.config.genre_map.items()}
+                return genre_map.get(genre.casefold(), genre)
         return None
 
     def _override_album(self, song: Song):
@@ -415,6 +418,12 @@ class YTMusicDL:
             song_extra = self.get_song_with_album(song["source"])
             song.update(song_extra)
 
+        custom_album = "album" in self.config.metadata
+
+        if self.config.itunes_lookup and "album" not in song and not custom_album:
+            # The album is needed for the file name
+            self.itunes.add_album(song, self.config.cover_size)
+
         self._override_album(song)
 
         self._cooldown(2)
@@ -458,6 +467,10 @@ class YTMusicDL:
                     self.downloader.download_cover(song)
 
                 self.downloader.download_audio(song, str(output_path))
+
+                if self.config.itunes_lookup:
+                    # Discs of the original album don't apply to a custom one
+                    self.itunes.add_details(song, disc=not custom_album)
 
                 genre = self._get_genre(song)
                 if genre:

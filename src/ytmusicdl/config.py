@@ -96,6 +96,10 @@ class Config:
     compilation_artists: list[str] = field(default_factory=list)
     # Look up genres on iTunes for songs without a genre in the metadata option
     genre_lookup: bool = True
+    # Replacements for genres from iTunes, by their original name
+    genre_map: dict = field(default_factory=dict)
+    # Look up release dates, disc numbers and missing albums on iTunes
+    itunes_lookup: bool = True
     write_cover: bool = False
     write_lyrics: bool = False
     write_playlist_file: bool = True
@@ -238,6 +242,12 @@ class Config:
                 )
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"Metadata '{key}' must be a non-empty string.")
+
+        for genre, replacement in self.genre_map.items():
+            if not isinstance(replacement, str) or not replacement.strip():
+                raise ValueError(
+                    f"'genre_map' value for '{genre}' must be a non-empty string."
+                )
 
         if not self.artist_releases:
             raise ValueError("'artist_releases' must not be empty.")

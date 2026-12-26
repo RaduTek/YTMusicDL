@@ -41,6 +41,9 @@ def __embed_aac(file: str, song: Song, config: Config):
     if "index" in song:
         audio["trkn"] = [(song["index"], 1)]
 
+    if "disc" in song:
+        audio["disk"] = [(song["disc"], song["disc_total"])]
+
     if song.get("genre"):
         audio["\xa9gen"] = song["genre"]
 
@@ -65,6 +68,10 @@ def __embed_aac(file: str, song: Song, config: Config):
 
     if "cover_data" in song:
         audio["covr"] = [MP4Cover(song["cover_data"], imageformat=imageformat)]
+
+    if "release_date" in song:
+        # There is only one date tag, which can have a year or a full date
+        audio["\xa9day"] = song["release_date"]
 
     audio.save()
 
@@ -96,12 +103,16 @@ def __embed_opus(file: str, song: Song, config: Config):
         audio["genre"] = song["genre"]
 
     # Album year takes priority over the song year
-    year = album.get("year") or song.get("year")
-    if year:
-        audio["date"] = str(year)
+    date = song.get("release_date") or album.get("year") or song.get("year")
+    if date:
+        audio["date"] = str(date)
 
     if song.get("index") is not None:
         audio["tracknumber"] = str(song["index"])
+
+    if "disc" in song:
+        audio["discnumber"] = str(song["disc"])
+        audio["disctotal"] = str(song["disc_total"])
 
     if "title" in album:
         audio["album"] = album["title"]

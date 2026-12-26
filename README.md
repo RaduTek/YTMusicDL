@@ -226,9 +226,25 @@ Artists can have hundreds of songs, so using an archive file and setting `cooldo
 
 YT Music doesn't provide genres, so they are looked up on iTunes by artist and title. If there is no good match, the genre is left empty.
 
-iTunes genres are broad, for example Drum & Bass songs are usually `Dance` or `Electronic`. To use a more specific genre, set it for the download as shown above. A genre that you set is always used instead of the one from iTunes.
+To rename genres from iTunes, add them to `genre_map` (upper and lower case are treated the same). It must be a single line, or a `[genre_map]` section after all other options and before any `[[downloads]]`:
 
-The lookup sends artist names and song titles to Apple. To turn it off, set `genre_lookup = false` or use `--no-genre-lookup`.
+```toml
+genre_map = { "Jungle/Drum'n'bass" = "Drum & Bass", "Hip-Hop/Rap" = "Hip-Hop" }
+```
+
+It can also be set for a single download, which adds to the genres that apply to all downloads. To use the same genre for a whole download, set it with `metadata` as shown above. A genre that you set is always used instead of the one from iTunes, and isn't changed by `genre_map`.
+
+### Other information from iTunes
+
+These are also looked up on iTunes, if there is a match for the same version of the song:
+
+- The full release date, which is saved instead of the year. It's only used if it has the same year as on YT Music, since iTunes can return the date of an earlier release.
+- The disc number, if the song is on the same album on iTunes.
+- The album, track number and cover, for songs that don't have an album on YT Music. Compilations are ignored.
+
+To turn this off, set `itunes_lookup = false` or use `--no-itunes-lookup`.
+
+Lookups send artist names and song titles to Apple. To not send anything, turn off both `itunes_lookup` and `genre_lookup`. Apple limits the number of requests, so songs are looked up at most once every 3 seconds.
 
 ### Compilations
 

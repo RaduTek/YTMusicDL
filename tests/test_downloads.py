@@ -37,6 +37,13 @@ def test_metadata_is_inherited_and_overridden():
     assert downloads["PLb"].config.metadata == {"genre": "House"}
 
 
+def test_genre_map_is_inherited():
+    downloads = parse(
+        {"url": "PLa", "genre_map": {"b": "2"}}, genre_map={"a": "1", "b": "1"}
+    )
+    assert downloads["PLa"].config.genre_map == {"a": "1", "b": "2"}
+
+
 def test_last_definition_of_a_source_is_used():
     downloads = parse(
         {"url": PLAYLIST_URL, "cover_size": 100}, {"url": "PLa", "cover_size": 200}

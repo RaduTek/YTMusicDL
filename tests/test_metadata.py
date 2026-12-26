@@ -205,3 +205,19 @@ def test_genre(opus_file, opus_config, m4a_tags):
     opus_config.format = "m4a"
     embed_metadata("song.m4a", song, opus_config)
     assert m4a_tags["\xa9gen"] == "Drum & Bass"
+
+
+def test_release_date_and_disc(opus_file, opus_config, m4a_tags):
+    song = {
+        **{"title": "Song", "release_date": "2020-05-06", "disc": 1, "disc_total": 2},
+        "album": {"title": "Album", "year": "2020"},
+    }
+    embed_metadata(opus_file, song, opus_config)
+    tags = OggOpus(opus_file)
+    assert tags["date"] == ["2020-05-06"]
+    assert (tags["discnumber"], tags["disctotal"]) == (["1"], ["2"])
+
+    opus_config.format = "m4a"
+    embed_metadata("song.m4a", song, opus_config)
+    assert m4a_tags["\xa9day"] == "2020-05-06"
+    assert m4a_tags["disk"] == [(1, 2)]

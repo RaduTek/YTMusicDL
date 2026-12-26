@@ -46,6 +46,7 @@ def test_validate_accepts(options):
         ({"cover_size": 49}, "Cover size"),
         ({"artist_releases": ["videos"]}, "'artist_releases'"),
         ({"artist_releases": []}, "must not be empty"),
+        ({"genre_map": {"Pop": 1}}, "'genre_map' value for 'Pop'"),
         ({"downloads": ["abc"]}, "'downloads'"),
         ({"metadata": {"nope": "x"}}, "Unknown metadata 'nope'"),
         ({"metadata": {"genre": 5}}, "non-empty string"),

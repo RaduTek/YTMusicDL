@@ -75,6 +75,9 @@ class Song(Sourceable):
     type: SongType
     artists: list[Artist]
     genre: NotRequired[str]
+    release_date: NotRequired[str]
+    disc: NotRequired[int]
+    disc_total: NotRequired[int]
     lyrics: NotRequired[str]
     lyrics_source: NotRequired[str]
     index: NotRequired[int]

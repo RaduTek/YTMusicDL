@@ -91,6 +91,7 @@ def test_download_uses_its_own_config(monkeypatch):
         ({}, "Dance", 1),
         ({"metadata": {"genre": "Drum & Bass"}}, "Drum & Bass", 0),
         ({"genre_lookup": False}, None, 0),
+        ({"genre_map": {"DANCE": "House", "Pop": "Rock"}}, "House", 1),
     ],
 )
 def test_genre_lookup_is_only_a_fallback(monkeypatch, options, expected, lookups):
@@ -101,7 +102,7 @@ def test_genre_lookup_is_only_a_fallback(monkeypatch, options, expected, lookups
         calls.append(song)
         return "Dance"
 
-    monkeypatch.setattr(ytmdl.genre_lookup, "find", find)
+    monkeypatch.setattr(ytmdl.itunes, "find_genre", find)
     assert ytmdl._get_genre({"title": "Song"}) == expected
     assert len(calls) == lookups
 
@@ -246,6 +247,7 @@ def test_playlist_as_album(monkeypatch, tmp_path, metadata, files, tags):
             output_template="preset:artist_album_song",
             write_playlist_file=False,
             genre_lookup=False,
+            itunes_lookup=False,
             downloads=[{"url": "PLa", "metadata": metadata}],
         )
     )
@@ -311,3 +313,34 @@ def test_playlist_limit_is_exact(monkeypatch, limit, expected):
     ytmdl = ytmusicdl.YTMusicDL(Config(playlist_limit=limit))
     songs = ytmdl.get_playlist_info("PLa")["songs"]
     assert list(songs) == [f"vid{i}" for i in range(expected)]
+
+
+@pytest.mark.parametrize(
+    "options, expected",
+    [
+        ({}, "Artist/Found/4 - Song.m4a"),
+        ({"itunes_lookup": False}, "Artist/Unknown/Unknown - Song.m4a"),
+        ({"metadata": {"album": "Mine"}}, "Artist/Mine/Unknown - Song.m4a"),
+    ],
+)
+def test_missing_album_is_used_for_file_name(monkeypatch, tmp_path, options, expected):
+    ytmdl = ytmusicdl.YTMusicDL(
+        Config(
+            base_path=str(tmp_path),
+            output_template="preset:artist_album_song",
+            skip_download=True,
+            song_full_metadata=False,
+            **options,
+        )
+    )
+    artists = [{"name": "Artist", "id": "a"}]
+
+    def add_album(song, cover_size):
+        song["album"] = {"title": "Found", "artists": artists}
+        song["index"] = 4
+
+    monkeypatch.setattr(ytmdl.itunes, "add_album", add_album)
+    song = {"id": "vid1", "title": "Song", "artists": artists, "duration": 10}
+    song = {**song, "url": "x", "type": "audio", "source": {}}
+    path = ytmdl.download_song(song)
+    assert path == str(tmp_path / expected)
