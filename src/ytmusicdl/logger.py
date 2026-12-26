@@ -1,10 +1,12 @@
 import logging
 import sys
+from collections import Counter
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
 
 from ytmusicdl.config import Config
+from ytmusicdl.types import SongResult
 
 STATUS_LEVEL_NUM = 25
 SUCCESS_LEVEL_NUM = 35
@@ -138,35 +140,40 @@ def get_logger() -> CustomLogger:
     return cast(CustomLogger, logging.getLogger("YTMusicDL"))
 
 
-def print_stats(success_count: int, print_success: bool = True):
-    """Print the number of downloaded songs, and the errors and warnings logged."""
+def _count(count: int, noun: str) -> str:
+    return f"{count} {noun}{'s' if count != 1 else ''}"
+
+
+def print_stats(results: Counter[SongResult]):
+    """Print the number of songs by result, and the errors and warnings logged."""
 
     log = get_logger()
+    errors = log.counting_handler.error_count
+    warnings = log.counting_handler.warning_count
 
-    if not hasattr(log, "counting_handler"):
-        log.warning("No statistics available.")
-        return
+    if results["simulated"]:
+        parts = [f"Checked {_count(results['simulated'], 'song')} without downloading"]
+    elif results["downloaded"]:
+        parts = [f"Downloaded {_count(results['downloaded'], 'song')}"]
+    else:
+        parts = ["Nothing new was downloaded"]
 
-    counting_handler = cast(CountingHandler, log.counting_handler)
+    if results["existing"]:
+        parts.append(f"{results['existing']} already downloaded")
+    if results["unavailable"]:
+        parts.append(f"{results['unavailable']} unavailable")
+    if errors:
+        parts.append(_count(errors, "error"))
+    if warnings:
+        parts.append(_count(warnings, "warning"))
 
-    error_count = counting_handler.error_count
-    warning_count = counting_handler.warning_count
+    message = ", ".join(parts) + "."
 
-    message = (
-        f"Downloaded {success_count} song{'s' if success_count != 1 else ''} "
-        if success_count > 0
-        else "Nothing was downloaded "
-    )
-    message += "with " if error_count > 0 or warning_count > 0 else ""
-    message += f"{error_count} error{'s' if error_count != 1 else ''} " if error_count > 0 else ""
-    message += f"{warning_count} warning{'s' if warning_count != 1 else ''} " if warning_count > 0 else ""
-    message = message.strip() + "."
-
-    if error_count > 0:
+    if errors:
         log.error(message)
-    elif warning_count > 0 or success_count == 0:
+    elif warnings or not results:
         log.warning(message)
-    elif success_count > 0 and print_success:
+    else:
         log.success(message)
 
 

@@ -16,6 +16,9 @@ LibraryOrder = Literal["a_to_z", "z_to_a", "recently_added"]
 
 SongType = Literal["audio", "video", "unavailable"]
 
+# "simulated" is used for the skip_download option
+SongResult = Literal["downloaded", "simulated", "existing", "unavailable"]
+
 UrlType = Literal[
     "watch", "playlist", "album", "artist", "liked_songs", "library_songs"
 ]

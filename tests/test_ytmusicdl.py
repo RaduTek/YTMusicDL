@@ -441,9 +441,27 @@ def playlist_songs(file: Path) -> list[str]:
     return [line for line in file.read_text().splitlines() if line[0] != "#"]
 
 
-def test_summary_only_counts_songs(limited_client, capsys):
-    limited_client(download_limit=1).download_many(["PLa", "PLb"])
-    assert "Downloaded 1 song." in capsys.readouterr().err
+def test_summary(limited_client, capsys):
+    def summary(ytmdl, *sources) -> str:
+        ytmdl.download_many(list(sources))
+        output = capsys.readouterr().err
+        return output.strip().splitlines()[-1].split(" ", 1)[1]
+
+    simulated = limited_client(skip_download=True)
+    assert summary(simulated, "PLb") == "Checked 1 song without downloading."
+
+    ytmdl = limited_client(archive_file="archive.json")
+    assert summary(ytmdl, "PLa") == "Downloaded 3 songs."
+    # Each run is counted separately, and songs are only counted once
+    assert summary(ytmdl, "PLb", "PLa", "PLb") == (
+        "Downloaded 1 song, 3 already downloaded."
+    )
+    assert summary(ytmdl, "PLb") == "Nothing new was downloaded, 1 already downloaded."
+
+    failing = summary(ytmdl, "https://example.com")
+    assert failing == "Nothing new was downloaded, 1 error."
+    # Errors from the previous run don't affect the next one
+    assert ytmdl.download_many(["PLb"]) is True
 
 
 def test_download_limit_continues_in_next_run(limited_client, tmp_path):

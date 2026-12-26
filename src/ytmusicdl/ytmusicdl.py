@@ -2,6 +2,7 @@ import copy
 import random
 import time
 import traceback
+from collections import Counter
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import replace
@@ -37,6 +38,7 @@ from ytmusicdl.types import (
     ArtistRelease,
     PlayList,
     Song,
+    SongResult,
     Source,
     artist_releases,
     is_sourceable,
@@ -66,7 +68,8 @@ class YTMusicDL:
     ytmusic_auth: YTMusic | None = None
     print_complete_message: bool = True
     base_path: Path = Path(".")
-    download_count: int = 0
+    # Result for each song ID in the current run, without failed songs
+    results: dict[str, SongResult]
 
     # Components
     parser: Parser
@@ -114,6 +117,7 @@ class YTMusicDL:
         self.parser = Parser(self.config)
         self.downloader = Downloader(self.config)
         self.itunes = ITunesLookup()
+        self.results = {}
 
         if self.config.archive_file:
             # Absolute paths are not affected by the base path
@@ -453,6 +457,7 @@ class YTMusicDL:
         if not song["id"].startswith("unknown_"):
             return True
 
+        self.results[song["id"]] = "unavailable"
         self.log.warning(
             f"Skipping '{song['title']}', it's not available on YouTube Music."
         )
@@ -472,6 +477,7 @@ class YTMusicDL:
             song = url.get_source(song)
 
         if self.archive and self.archive.song_exists(song["id"]):
+            self.results.setdefault(song["id"], "existing")
             song_archived = self.archive.get_song(song["id"])
             if not self.config.hide_archive_message:
                 self.log.info(
@@ -480,7 +486,10 @@ class YTMusicDL:
             return song_archived["file"]
 
         limit = self.config.download_limit
-        if limit and self.download_count >= limit:
+        new_songs = sum(
+            result in ("downloaded", "simulated") for result in self.results.values()
+        )
+        if limit and new_songs >= limit:
             raise DownloadLimitReached(f"Download limit reached ({limit}).")
 
         if is_sourceable(song):
@@ -517,6 +526,7 @@ class YTMusicDL:
                 self.log.info(
                     f"File '{output_file}' already exists, skipping download."
                 )
+                self.results.setdefault(song["id"], "existing")
                 if self.archive:
                     self.archive.add_song(
                         song_id=song["id"],
@@ -536,7 +546,7 @@ class YTMusicDL:
         try:
 
             if self.config.skip_download:
-                self.log.warning(
+                self.log.debug(
                     "Skipped audio download (--skip-download option enabled)."
                 )
             else:
@@ -572,8 +582,12 @@ class YTMusicDL:
                 file_path=output_file,
             )
 
-        self.download_count += 1
-        self.log.success(f"Downloaded {utils.sourceable_str(song)}")
+        if self.config.skip_download:
+            self.results.setdefault(song["id"], "simulated")
+            self.log.info(f"Skipped audio of {utils.sourceable_str(song)}")
+        else:
+            self.results[song["id"]] = "downloaded"
+            self.log.success(f"Downloaded {utils.sourceable_str(song)}")
 
         self._cooldown()
 
@@ -877,6 +891,8 @@ class YTMusicDL:
             self.log.warning("No sources provided for download.")
             return True
 
+        self.results = {}
+        self.log.counting_handler.reset_counts()
         interrupted = False
 
         try:
@@ -897,6 +913,6 @@ class YTMusicDL:
 
         # Checked first, since the statistics are logged as an error if there are any
         success = not interrupted and self.log.counting_handler.error_count == 0
-        print_stats(self.download_count, print_success=len(sources) > 1)
+        print_stats(Counter(self.results.values()))
 
         return success
