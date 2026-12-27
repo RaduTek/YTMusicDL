@@ -5,6 +5,7 @@ from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
 
 from ytmusicdl import ytmusicdl
 from ytmusicdl.config import Config
+from ytmusicdl.download import SignInRequired
 from ytmusicdl.presets import presets
 
 
@@ -485,6 +486,30 @@ def test_download_limit_keeps_playlist_without_archive(limited_client, tmp_path)
     limited_client(download_limit=1).download_many(["PLa"])
     assert (tmp_path / "a.m4a").exists() and not (tmp_path / "b.m4a").exists()
     assert (tmp_path / "PLa.m3u").read_text() == "existing"
+
+
+@pytest.mark.parametrize("use_archive", [True, False])
+def test_sign_in_error_stops_everything(
+    limited_client, monkeypatch, tmp_path, capsys, use_archive
+):
+    ytmdl = limited_client(archive_file="archive.json" if use_archive else None)
+    if use_archive:
+        ytmdl.archive.add_song("c", "c", 1, "c.m4a")
+    tried = []
+
+    def download_audio(self, song, path):
+        tried.append(song["id"])
+        raise SignInRequired("Sign in")
+
+    monkeypatch.setattr(ytmusicdl.Downloader, "download_audio", download_audio)
+    assert ytmdl.download_many(["PLa", "PLb"]) is False
+    assert tried == ["a"]
+    assert "Sign in" in capsys.readouterr().err
+    # Songs that were already downloaded stay in the playlist
+    if use_archive:
+        assert playlist_songs(tmp_path / "PLa.m3u") == ["c.m4a"]
+    else:
+        assert not (tmp_path / "PLa.m3u").exists()
 
 
 @pytest.fixture

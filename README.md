@@ -295,6 +295,8 @@ Most of the time you will be using `library_songs` as it includes liked songs an
 - `--download-limit` stops after downloading the given number of new songs. Songs that were already downloaded are not counted, so the next run continues with the rest.
 - `--cover-format` and `--cover-size` set the format (`png` or `jpg`) and size of the cover art that is saved in the songs.
 
+If YouTube asks to "confirm you're not a bot", the download stops, since the rest of the songs would fail too. Use `--cookies` or `--cookies-from-browser` to sign in, or try again later.
+
 The exit code is 1 if anything failed to download, or if the download was interrupted. Songs that are no longer available on YT Music are skipped with a warning.
 
 ## Example commands

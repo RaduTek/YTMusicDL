@@ -5,6 +5,7 @@ from typing import Any, cast
 import requests
 from PIL import Image
 from yt_dlp import YoutubeDL
+from yt_dlp.utils import DownloadError
 
 import ytmusicdl.url as url
 import ytmusicdl.utils as utils
@@ -22,6 +23,14 @@ ytdlp_format_map: dict[AudioFormat, dict[AudioQuality, str]] = {
         "high": "141/140",
     },
 }
+
+
+class DownloadStopped(Exception):
+    """Raised when no more songs can be downloaded, so the rest must not be tried"""
+
+
+class SignInRequired(DownloadStopped):
+    """Raised when YouTube blocks downloads until the user signs in"""
 
 
 class Downloader:
@@ -88,7 +97,17 @@ class Downloader:
         ytdlp_opts = self.generate_ytdlp_opts(temp_path.replace("%", "%%"))
 
         with YoutubeDL(cast(Any, ytdlp_opts)) as ytdlp:
-            status = ytdlp.download([song["source"]["url"]])
+            try:
+                status = ytdlp.download([song["source"]["url"]])
+            except DownloadError as e:
+                # Not the same as 'Sign in to confirm your age', which is for one song
+                if "not a bot" in str(e):
+                    raise SignInRequired(
+                        f"Stopped at {utils.sourceable_str(song)}, because YouTube is "
+                        "blocking downloads until you sign in.\n"
+                        "Use --cookies-from-browser or --cookies, or try again later."
+                    ) from e
+                raise
             if status != 0:
                 self.log.error(f"Failed to download {song['title']}")
                 raise Exception(f"Failed to download {song['title']}")

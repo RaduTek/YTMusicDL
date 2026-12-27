@@ -1,9 +1,10 @@
 from pathlib import Path
 
 import pytest
+from yt_dlp.utils import DownloadError
 
 from ytmusicdl import download
-from ytmusicdl.download import Downloader
+from ytmusicdl.download import Downloader, SignInRequired
 
 
 @pytest.mark.parametrize(
@@ -35,3 +36,20 @@ def test_audio_is_saved_to_output_path(monkeypatch, tmp_path, config, name):
     Downloader(config).download_audio(song, str(tmp_path / name))
     files = [file for file in tmp_path.rglob("*") if file.is_file()]
     assert files == [tmp_path / name]
+
+
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ("Sign in to confirm you’re not a bot. Use --cookies", SignInRequired),
+        ("Sign in to confirm your age.", DownloadError),
+    ],
+)
+def test_sign_in_errors(monkeypatch, tmp_path, config, message, expected):
+    def fail(self, urls):
+        raise DownloadError(f"ERROR: [youtube] a: {message}")
+
+    monkeypatch.setattr(download.YoutubeDL, "download", fail)
+    song = {"id": "a", "title": "Song", "source": {"url": "x"}}
+    with pytest.raises(expected):
+        Downloader(config).download_audio(song, str(tmp_path / "Song.m4a"))

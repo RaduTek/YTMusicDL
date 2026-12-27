@@ -16,7 +16,7 @@ import ytmusicdl.url as url
 import ytmusicdl.utils as utils
 from ytmusicdl.archive import Archive, playlist_to_archive
 from ytmusicdl.config import Config
-from ytmusicdl.download import Downloader
+from ytmusicdl.download import Downloader, DownloadStopped
 from ytmusicdl.downloads import Download, parse_downloads
 from ytmusicdl.itunes import ITunesLookup
 from ytmusicdl.logger import CustomLogger, init_logger, print_stats, print_versions
@@ -45,7 +45,7 @@ from ytmusicdl.types import (
 )
 
 
-class DownloadLimitReached(Exception):
+class DownloadLimitReached(DownloadStopped):
     """Raised instead of downloading a song when the download limit is reached"""
 
 
@@ -648,7 +648,7 @@ class YTMusicDL:
                         album_titles |= self.download_album(album_id)
                     else:
                         self.download_album(album_id, skip_titles=album_titles)
-                except (KeyboardInterrupt, DownloadLimitReached):
+                except (KeyboardInterrupt, DownloadStopped):
                     raise
                 except Exception as e:
                     failed += 1
@@ -711,7 +711,7 @@ class YTMusicDL:
                 dl_song["album"] = album
                 self.download_song(dl_song)
                 titles.add(song["title"].casefold())
-            except (KeyboardInterrupt, DownloadLimitReached):
+            except (KeyboardInterrupt, DownloadStopped):
                 raise
             except Exception as e:
                 failed += 1
@@ -751,6 +751,10 @@ class YTMusicDL:
         for index, song in enumerate(songs, start=1):
             if not self._is_available(song):
                 continue
+            if cancel_after and not (
+                self.archive and self.archive.song_exists(song["id"])
+            ):
+                continue
             try:
                 dl_song = Song(**song)
                 dl_song["playlist"] = playlist
@@ -764,7 +768,7 @@ class YTMusicDL:
                 self.log.warning("Download interrupted by user.")
                 cancel_after = e
                 break
-            except DownloadLimitReached as e:
+            except DownloadStopped as e:
                 # Songs that are already in the archive still belong in the playlist
                 cancel_after = e
                 if not self.archive:
@@ -899,7 +903,7 @@ class YTMusicDL:
             for source in sources:
                 try:
                     self.download(source)
-                except (KeyboardInterrupt, DownloadLimitReached):
+                except (KeyboardInterrupt, DownloadStopped):
                     raise
                 except Exception as e:
                     self.log.error(f"Failed to download source: {source}\n{e}")
@@ -910,6 +914,9 @@ class YTMusicDL:
             self.log.warning("Download interrupted by user.")
         except DownloadLimitReached as e:
             self.log.info(str(e))
+        except DownloadStopped as e:
+            self.log.error(str(e))
+            self.log.debug(traceback.format_exc())
 
         # Checked first, since the statistics are logged as an error if there are any
         success = not interrupted and self.log.counting_handler.error_count == 0
