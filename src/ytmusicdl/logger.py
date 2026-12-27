@@ -60,10 +60,10 @@ class CustomStreamHandler(logging.StreamHandler):
 class EmojiFormatter(logging.Formatter):
     EMOJI_MAP = {
         "DEBUG": "🐛",
-        "INFO": "ℹ️",
+        "INFO": "💬",
         "STATUS": "🔄",
         "SUCCESS": "✅",
-        "WARNING": "⚠️",
+        "WARNING": "🚧",
         "ERROR": "❌",
         "CRITICAL": "💥",
     }

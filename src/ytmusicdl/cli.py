@@ -24,7 +24,7 @@ def _load_config_file(config: Config, directory: Path):
     files = [file for file in files if file.exists()]
 
     if len(files) > 1:
-        sys.stderr.write(f"⚠️ Ignoring {files[1]}, using {files[0].name} instead\n")
+        sys.stderr.write(f"🚧 Ignoring {files[1]}, using {files[0].name} instead\n")
     if files:
         config.update_from_file(files[0])
 
